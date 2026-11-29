@@ -260,8 +260,39 @@ strings or credentials.</p>
 claims at 10000, event dedupe at 20000. Capacity stops safely, without deleting
 unacknowledged responsibility. Archive only after reconciling pending work and the
 possible replay lifetime. Private files must be mode 0600 with trusted ancestors;
-symlinks and hard links are rejected. Files do not prove a service is alive. Health
-monitoring, backups and a supported supervisor remain ordinary host responsibilities.</p>
+symlinks and hard links are rejected. Files do not prove a service is alive.</p>
+<h3 id="listener-health-monitoring-and-edge-notifications">Listener health monitoring and edge notifications</h3>
+<p>A disconnected WeCom WebSocket still lets local <code>event.watch</code> return empty pages,
+so stale-scan timestamps alone miss upstream disconnect outages. <code>relay check</code>
+combines systemd unit liveness, the relay snapshot's scan/delivery/queue state,
+and a live operator <code>status</code> query (<code>connected</code> and <code>generation</code>) without adding
+fields to <code>WatchMetadata</code>. Queue urgency alerts evaluate the earliest pending or
+inflight <code>reply_expires_at</code> against the message's TTL (clamped to half the TTL
+for short policies down to 10 seconds, rather than waiting for a fixed 60-second
+queue age).</p>
+<pre><code class="language-sh">wecom-chat-cli --socket /run/wecom-chat-operator/bridge.sock \
+  --bot-id BOT_ID --deployment support relay check --single \
+  --state /var/lib/wecom-chat-relay/state.json \
+  --alert-state /var/lib/wecom-chat-health-relay/probe-state.json \
+  --outbox /var/lib/wecom-chat-health-relay/outbox
+
+wecom-chat-cli relay notify \
+  --outbox /var/lib/wecom-chat-health-relay/outbox \
+  --lock /run/wecom-chat-notify-relay/notify.lock \
+  --exec /usr/bin/logger -- --priority daemon.err --tag wecom-chat-alert
+</code></pre>
+<p><code>relay check</code> returns exit 11 (<code>LISTENER_UNHEALTHY</code>) when unhealthy and writes
+edge-triggered <code>alert</code> / <code>recovered</code> records to the private FIFO outbox only on
+state transitions. <code>relay notify</code> drains queued transitions in order while
+stripping <code>WECOM_CHAT_*</code> environment variables before invoking <code>--exec</code>. See
+<a href="https://github.com/AngelMsger/wecom-chat-cli/blob/main/deploy/wecom-chat-health-relay.service">wecom-chat-health-relay.service</a>,
+<a href="https://github.com/AngelMsger/wecom-chat-cli/blob/main/deploy/wecom-chat-health-relay.timer">wecom-chat-health-relay.timer</a>,
+<a href="https://github.com/AngelMsger/wecom-chat-cli/blob/main/deploy/wecom-chat-notify-relay.service">wecom-chat-notify-relay.service</a>,
+and <a href="https://github.com/AngelMsger/wecom-chat-cli/blob/main/deploy/wecom-chat-notify-relay.path">wecom-chat-notify-relay.path</a> for
+reference systemd units. For single-host operator deployments, offline <code>connect</code>
+plus unified <code>serve</code> can provision and orchestrate both broker and relay over
+the same <code>broker.lock</code> and dual-socket boundary while keeping top-level <code>status</code>
+bound directly to the broker.</p>
 <h2 id="authority-split">Authority split</h2>
 <p>A trusted deterministic supervisor/reviewer holds the operator socket. It may
 observe admitted events, issue/revoke grants and reset session epochs. Only an

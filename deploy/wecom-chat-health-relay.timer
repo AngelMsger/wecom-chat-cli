@@ -1,0 +1,13 @@
+[Unit]
+Description=Run WeCom Chat listener health probe periodically
+
+[Timer]
+OnBootSec=45s
+# Use a tighter cadence (e.g. 15s–30s) when reply_ttl_seconds is below 60s.
+OnUnitInactiveSec=30s
+AccuracySec=5s
+RandomizedDelaySec=5s
+Unit=wecom-chat-health-relay.service
+
+[Install]
+WantedBy=timers.target

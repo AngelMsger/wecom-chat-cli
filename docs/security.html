@@ -189,12 +189,18 @@ owned and not group/world-writable (except trusted sticky temporary roots for
 tests). Symlinked ancestors and unexpected file hard links are rejected;
 <code>UNSAFE_PATH</code> reports the first failing path and reason without exposing file
 contents or weakening ancestor checks.</p>
-<p>Review <a href="https://github.com/AngelMsger/wecom-chat-cli/blob/main/deploy/wecom-chat.service">the service unit</a> and
+<p>Review <a href="https://github.com/AngelMsger/wecom-chat-cli/blob/main/deploy/wecom-chat.service">the service unit</a>,
+<a href="https://github.com/AngelMsger/wecom-chat-cli/blob/main/deploy/wecom-chat-health-relay.service">health/alert units</a> and
 <a href="https://github.com/AngelMsger/wecom-chat-cli/blob/main/deploy/wecom-chat.tmpfiles.conf">runtime directory configuration</a> before
 installation. They are references, not automatically deployed. Install a reviewed
-binary at <code>/usr/local/bin/wecom-chat-cli</code>, provision the policy and broker-only
-environment, validate, then deliberately start the service. Automatic restart is
-disabled to avoid fighting another bot subscriber after displacement.</p>
+binary at <code>/usr/local/bin/wecom-chat-cli</code>, provision the policy (either manually
+or via offline <code>connect</code>) and broker-only environment or keyring secret, validate,
+then deliberately start <code>broker serve</code> or unified <code>serve</code>. Both entrypoints share
+the same <code>broker.lock</code>, strict <code>0700</code>/<code>0750</code> directory checks and dual-socket
+isolation. <code>wecom-chat.service</code> enables bounded crash recovery (<code>Restart=always</code>,
+<code>StartLimitBurst=5</code>) while keeping <code>CONNECTION_DISPLACED</code> (exit 11) and
+configuration/auth/permission/not-found/parse exits (<code>3 4 5 6 10 11</code>) stopped so
+the broker never fights another bot subscriber after displacement.</p>
 <p>If an unclean exit leaves dead Unix sockets behind, broker startup checks that
 the path is a Unix socket, probes liveness, re-verifies inode identity on
 <code>ECONNREFUSED</code>, and removes only the confirmed inactive socket before rebinding.

@@ -15,9 +15,12 @@ import (
 )
 
 type relayApp struct {
-	socket, bot, deployment *string
-	writes, dry             *bool
-	emit                    func(*cobra.Command, any) error
+	socket, bot, deployment, format *string
+	writes, dry                     *bool
+	emit                            func(*cobra.Command, any) error
+	monitor                         relayMonitorDeps
+	resolveScopeRequired            func(*cobra.Command) (string, string, string, error)
+	resolveScopeOptional            func(*cobra.Command) (string, string, string, error)
 }
 
 func (s *relayApp) guard(op string) error {
@@ -27,8 +30,8 @@ func (s *relayApp) guard(op string) error {
 	return nil
 }
 func (s *relayApp) commands() *cobra.Command {
-	g := &cobra.Command{Use: "relay", Short: "Deliver pending references and track acceptance separately from processing"}
-	g.AddCommand(s.runCommand(), s.relayStatusCommand(), s.relayResolveCommand(), s.relayClaimCommand(), s.relayConsumeCommand())
+	g := &cobra.Command{Use: "relay", Short: "Deliver pending references, monitor listener health, and track acceptance separately from processing"}
+	g.AddCommand(s.runCommand(), s.relayStatusCommand(), s.relayCheckCommand(), s.relayNotifyCommand(), s.relayResolveCommand(), s.relayClaimCommand(), s.relayConsumeCommand())
 	return g
 }
 func (s *relayApp) runCommand() *cobra.Command {
@@ -38,15 +41,23 @@ func (s *relayApp) runCommand() *cobra.Command {
 	var replay, retryFailed, retryScan bool
 	cmd := &cobra.Command{Use: "run", Short: "Trusted service: deliver nonempty metadata batches without a model", Long: "Collect pending references over the operator socket into a durable private queue.\nEmpty scans send nothing. explicit_ack requires an exact batch acknowledgment;\nhttp_accepted accepts only HTTP 200, never processing completion. Pre-connect\ndial/DNS/TLS failures are retryable within delivery_retry_limit; post-send\nunknown outcomes stop until relay resolve. scan_retry_limit (-1 for unlimited\nsteady-state backoff) and delivery_retry_limit override retry_limit independently.\nNo grants, reply approvals or message bodies are sent.\nThe receiver must use a trusted supervisor to issue one grant per live event.", Args: cobra.NoArgs}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		if duration < 0 || interval < time.Second || interval > time.Minute || maxBatches < 0 || maxBatches > 100000 || (retryFailed && retryScan) || statePath == "" || !filepath.IsAbs(*s.socket) || filepath.Clean(*s.socket) != *s.socket || !config.ID(*s.bot) || !config.ID(*s.deployment) {
-			return e.New(e.CategoryUsage, "RELAY_LIMITS", "Supply a private --state, absolute operator --socket, --bot-id, --deployment, non-negative duration (0 for continuous), interval 1s..1m and max-batches 0..100000. --retry-failed and --retry-scan are mutually exclusive.")
+		sock, botID, dep := *s.socket, *s.bot, *s.deployment
+		if s.resolveScopeRequired != nil {
+			var err error
+			sock, botID, dep, err = s.resolveScopeRequired(cmd)
+			if err != nil {
+				return err
+			}
+		}
+		if duration < 0 || interval < time.Second || interval > time.Minute || maxBatches < 0 || maxBatches > 100000 || (retryFailed && retryScan) || statePath == "" || !filepath.IsAbs(sock) || filepath.Clean(sock) != sock || !config.ID(botID) || !config.ID(dep) {
+			return e.New(e.CategoryUsage, "RELAY_LIMITS", "Supply a private --state, absolute operator --socket, --bot-id, --deployment (or a named context), non-negative duration (0 for continuous), interval 1s..1m and max-batches 0..100000. --retry-failed and --retry-scan are mutually exclusive.")
 		}
 		cfg, err := relay.LoadConfig(configPath)
 		if err != nil {
 			return err
 		}
-		consumer := cfg.ConsumerDigest(*s.socket, *s.bot, *s.deployment)
-		legacyConsumer := cfg.LegacyConsumerDigest(*s.socket, *s.bot, *s.deployment)
+		consumer := cfg.ConsumerDigest(sock, botID, dep)
+		legacyConsumer := cfg.LegacyConsumerDigest(sock, botID, dep)
 		var store *relay.Store
 		if !*s.dry {
 			if err = s.guard("relay run"); err != nil {
@@ -118,11 +129,11 @@ func (s *relayApp) runCommand() *cobra.Command {
 			ctx, cancel = context.WithTimeout(ctx, duration)
 			defer cancel()
 		}
-		scan := broker.Request{Op: "event.watch", BotID: *s.bot, Deployment: *s.deployment, Limit: 100}
+		scan := broker.Request{Op: "event.watch", BotID: botID, Deployment: dep, Limit: 100}
 		fetch := func(ctx context.Context, q broker.Request) (broker.Page, error) {
 			child, stop := context.WithTimeout(ctx, 30*time.Second)
 			defer stop()
-			raw, err := broker.Call(child, *s.socket, q)
+			raw, err := broker.Call(child, sock, q)
 			if err != nil {
 				return broker.Page{}, err
 			}
@@ -403,6 +414,9 @@ func relayStatus(st relay.State) map[string]any {
 		v["last_delivery_error"] = st.LastDeliveryError
 	}
 	v["oldest_queued_at"] = st.OldestQueuedAt()
+	if expMs, _ := st.EarliestExpiry(); expMs > 0 {
+		v["earliest_reply_expires_at"] = expMs
+	}
 	v["expired_events"] = st.Expired
 	v["checkpoint_stage"] = "collected"
 	v["delivery_mode"] = relay.ExplicitAck

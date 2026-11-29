@@ -90,12 +90,18 @@ tests). Symlinked ancestors and unexpected file hard links are rejected;
 `UNSAFE_PATH` reports the first failing path and reason without exposing file
 contents or weakening ancestor checks.
 
-Review [the service unit](../deploy/wecom-chat.service) and
+Review [the service unit](../deploy/wecom-chat.service),
+[health/alert units](../deploy/wecom-chat-health-relay.service) and
 [runtime directory configuration](../deploy/wecom-chat.tmpfiles.conf) before
 installation. They are references, not automatically deployed. Install a reviewed
-binary at `/usr/local/bin/wecom-chat-cli`, provision the policy and broker-only
-environment, validate, then deliberately start the service. Automatic restart is
-disabled to avoid fighting another bot subscriber after displacement.
+binary at `/usr/local/bin/wecom-chat-cli`, provision the policy (either manually
+or via offline `connect`) and broker-only environment or keyring secret, validate,
+then deliberately start `broker serve` or unified `serve`. Both entrypoints share
+the same `broker.lock`, strict `0700`/`0750` directory checks and dual-socket
+isolation. `wecom-chat.service` enables bounded crash recovery (`Restart=always`,
+`StartLimitBurst=5`) while keeping `CONNECTION_DISPLACED` (exit 11) and
+configuration/auth/permission/not-found/parse exits (`3 4 5 6 10 11`) stopped so
+the broker never fights another bot subscriber after displacement.
 
 If an unclean exit leaves dead Unix sockets behind, broker startup checks that
 the path is a Unix socket, probes liveness, re-verifies inode identity on

@@ -231,8 +231,44 @@ Sender and consumer snapshots are capped at 16 MiB; accepted receipts and batch
 claims at 10000, event dedupe at 20000. Capacity stops safely, without deleting
 unacknowledged responsibility. Archive only after reconciling pending work and the
 possible replay lifetime. Private files must be mode 0600 with trusted ancestors;
-symlinks and hard links are rejected. Files do not prove a service is alive. Health
-monitoring, backups and a supported supervisor remain ordinary host responsibilities.
+symlinks and hard links are rejected. Files do not prove a service is alive.
+
+### Listener health monitoring and edge notifications
+
+A disconnected WeCom WebSocket still lets local `event.watch` return empty pages,
+so stale-scan timestamps alone miss upstream disconnect outages. `relay check`
+combines systemd unit liveness, the relay snapshot's scan/delivery/queue state,
+and a live operator `status` query (`connected` and `generation`) without adding
+fields to `WatchMetadata`. Queue urgency alerts evaluate the earliest pending or
+inflight `reply_expires_at` against the message's TTL (clamped to half the TTL
+for short policies down to 10 seconds, rather than waiting for a fixed 60-second
+queue age).
+
+```sh
+wecom-chat-cli --socket /run/wecom-chat-operator/bridge.sock \
+  --bot-id BOT_ID --deployment support relay check --single \
+  --state /var/lib/wecom-chat-relay/state.json \
+  --alert-state /var/lib/wecom-chat-health-relay/probe-state.json \
+  --outbox /var/lib/wecom-chat-health-relay/outbox
+
+wecom-chat-cli relay notify \
+  --outbox /var/lib/wecom-chat-health-relay/outbox \
+  --lock /run/wecom-chat-notify-relay/notify.lock \
+  --exec /usr/bin/logger -- --priority daemon.err --tag wecom-chat-alert
+```
+
+`relay check` returns exit 11 (`LISTENER_UNHEALTHY`) when unhealthy and writes
+edge-triggered `alert` / `recovered` records to the private FIFO outbox only on
+state transitions. `relay notify` drains queued transitions in order while
+stripping `WECOM_CHAT_*` environment variables before invoking `--exec`. See
+[wecom-chat-health-relay.service](../deploy/wecom-chat-health-relay.service),
+[wecom-chat-health-relay.timer](../deploy/wecom-chat-health-relay.timer),
+[wecom-chat-notify-relay.service](../deploy/wecom-chat-notify-relay.service),
+and [wecom-chat-notify-relay.path](../deploy/wecom-chat-notify-relay.path) for
+reference systemd units. For single-host operator deployments, offline `connect`
+plus unified `serve` can provision and orchestrate both broker and relay over
+the same `broker.lock` and dual-socket boundary while keeping top-level `status`
+bound directly to the broker.
 
 ## Authority split
 

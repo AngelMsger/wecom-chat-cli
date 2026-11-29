@@ -30,19 +30,25 @@ expecting horizontal scaling; upstream displacement stops this service.
 ## Packages
 
 `cmd` contains the executable and deterministic doc generator. `internal/app`
-wires Cobra, kit output/errors/argv handling and environment-only task credentials.
-`internal/config` validates strict version 2 operator policy. `internal/broker`
-owns admission and socket roles; `tasks.go` owns capability/review enforcement.
-`internal/state` owns the locked atomic ledger and schema migration;
-`internal/securefs` checks every trusted path ancestor. `pkg/aibot` implements the
+wires Cobra, kit output/errors/argv handling, environment-only task credentials,
+offline `connect`, unified `serve`, named client contexts (`--use-context`) and
+`relay check`/`notify`. `internal/config` validates strict version 2 operator
+policy, offline `profile.yaml`, and `agent-cli-kit/config` named client contexts.
+`internal/broker` owns admission and socket roles; `tasks.go` owns
+capability/review enforcement. `internal/state` owns the locked atomic ledger
+and schema migration; `internal/securefs` checks every trusted path ancestor and
+single-hard-link private locks. `internal/monitor` owns systemd liveness probes,
+real operator `status.connected` checks, `reply_expires_at`-aware queue urgency
+evaluation, and edge-triggered FIFO outbox delivery. `pkg/aibot` implements the
 small WebSocket subset; `pkg/safejson` rejects ambiguous/deep/invalid JSON.
 `internal/relay` owns an independent metadata outbox and supervisor claim ledger;
 its sender never creates task grants. `pkg/transport` re-exports the kit with
 redirect-free, single-attempt POST defaults.
-Filesystem/JSON helpers retain the Channel CLI's MIT attribution.
+Filesystem/JSON/monitor helpers retain the Channel CLI's MIT attribution.
 
-The shared kit is pinned to v0.9.0. Chat uses its errors, output, argv normalization
-and HTTP transport for relay POSTs. Upstream intake retains the dedicated
+The shared kit is pinned to v0.9.0. Chat uses its errors, output, argv normalization,
+named client configuration, keyring credential store (for operator `connect`/`auth logout`
+only), and HTTP transport for relay POSTs. Upstream intake retains the dedicated
 WebSocket client; local Unix-socket requests explicitly refuse redirects. Webhook
 POSTs disable request-body replay even with `Idempotency-Key`; only the persisted
 relay state machine can authorize another attempt. Go 1.27.4 includes the current

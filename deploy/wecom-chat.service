@@ -2,6 +2,9 @@
 Description=WeCom Chat isolated smart-bot broker
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+OnFailure=wecom-chat-alert@%n.service
 
 [Service]
 Type=simple
@@ -9,21 +12,33 @@ User=wecom-chat
 Group=wecom-chat-agents
 EnvironmentFile=/etc/wecom-chat/secrets.env
 ExecStart=/usr/local/bin/wecom-chat-cli broker serve --policy /etc/wecom-chat/broker.json
-Restart=no
+# Explicit systemctl stop never restarts. Configuration (3), authentication (4),
+# permission (5), not-found (6), parse (10), and CONNECTION_DISPLACED (11)
+# remain stopped for operator verification; crashes/panics get bounded restart.
+Restart=always
+RestartPreventExitStatus=3 4 5 6 10 11
+RestartSec=10
 UMask=0077
 StateDirectory=wecom-chat
 StateDirectoryMode=0700
 NoNewPrivileges=true
 CapabilityBoundingSet=
+AmbientCapabilities=
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 PrivateDevices=true
+ProtectProc=invisible
 ProtectKernelTunables=true
 ProtectKernelModules=true
+ProtectKernelLogs=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
+RestrictNamespaces=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+SystemCallArchitectures=native
+LimitCORE=0
 ReadWritePaths=/var/lib/wecom-chat /run/wecom-chat-agent /run/wecom-chat-operator
 MemoryMax=256M
 TasksMax=64

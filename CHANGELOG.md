@@ -28,6 +28,23 @@
 - Update `github.com/gorilla/websocket` to `v1.5.4-0.20240701034025-d67f41855da4`
   (fixing `GO-2026-6278`) and refresh `golang.org/x/{net,sys,term}` (`go 1.26.0`,
   pinned `toolchain go1.27.4`) so `make vuln` reports zero vulnerabilities.
+- Add Go-native `relay check` and `relay notify` listener health checks and
+  edge-triggered FIFO notification delivery (`internal/monitor`), probing real
+  broker connectivity via existing operator `status.connected` without altering
+  `WatchMetadata`, alerting dynamically against earliest `reply_expires_at`
+  (handling short TTL policies down to 10s), and stripping `WECOM_CHAT_*` from
+  alert handler environments.
+- Harden systemd recovery in `deploy/wecom-chat.service` (`Restart=always` with
+  `RestartPreventExitStatus=3 4 5 6 10 11` and `OnFailure=wecom-chat-alert@%n.service`)
+  so `CONNECTION_DISPLACED` (exit 11) stays stopped while unexpected crashes get
+  bounded recovery, alongside reference health/notify timer and path units.
+- Add named client contexts (`config path|get-contexts|set-context|use-context|delete-context`,
+  preserving legacy `config example` and `config validate`), offline-by-default
+  `connect` (writing `profile.yaml`, strict `broker.json`, optional `relay.json`,
+  named context and optional OS keyring secret without dialing WeCom), unified
+  `serve` (orchestrating broker and optional relay over the same `broker.lock`,
+  `0700`/`0750` directories and dual sockets while top-level `status` continues
+  to query the broker), and `auth logout`.
 
 ## [0.4.0] - 2026-11-12
 

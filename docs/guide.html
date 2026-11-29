@@ -223,9 +223,18 @@ the broker; see <code>config example</code> for the complete version 2 schema.</
 </table>
 <p>The 120-second deadline is local policy, not a guarantee about the upstream reply
 window. A shorter server window can reject a reply. Credentials never go in the
-policy: the broker receives <code>WECOM_CHAT_BOT_SECRET</code>; an isolated worker's executor
-receives only <code>WECOM_CHAT_TASK_TOKEN</code>. Neither belongs in argv, logs or chat history.
-Client connection flags are explicit; this CLI has no named-context or worker-login command.</p>
+policy: the broker receives <code>WECOM_CHAT_BOT_SECRET</code> (or an operator keyring entry
+stored via <code>connect</code>); an isolated worker's executor receives only
+<code>WECOM_CHAT_TASK_TOKEN</code>. Neither belongs in argv, logs or chat history.</p>
+<p>For single-host operator convenience, offline <code>connect</code> writes <code>profile.yaml</code>,
+strict <code>broker.json</code>, an optional <code>relay.json</code>, and a named client context
+(<code>config path|get-contexts|set-context|use-context|delete-context</code>, preserving
+<code>config example</code> and <code>config validate</code>) without opening a WebSocket connection.
+Unified <code>serve</code> orchestrates the broker and optional relay over the exact same
+<code>broker.lock</code>, <code>0700</code>/<code>0750</code> directories, and dual-socket boundary as
+<code>broker serve</code>. Isolated workers never receive named contexts or keyring access;
+they continue to use explicit <code>--socket</code>, <code>--bot-id</code>, <code>--deployment</code>, and
+<code>WECOM_CHAT_TASK_TOKEN</code>.</p>
 <h2 id="sessions-and-host-integration">Sessions and host integration</h2>
 <p>Map <code>(session_key, session_epoch)</code> to the host's thread and isolated memory.
 The session key includes deployment, bot, conversation type/ID and sender; different
@@ -280,19 +289,34 @@ the broker cannot guarantee the model selects an appropriate one.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>auth guide</code>, <code>config example</code>, <code>config validate</code></td>
+<td><code>auth guide</code> / <code>logout</code></td>
 <td>Local setup</td>
-<td>Credential guidance and protected policy validation</td>
+<td>Credential guidance and operator keyring cleanup</td>
 </tr>
 <tr>
-<td><code>broker serve</code></td>
+<td><code>connect</code></td>
+<td>Operator setup</td>
+<td>Offline profile, <code>broker.json</code>, optional <code>relay.json</code> and named context setup</td>
+</tr>
+<tr>
+<td><code>config example</code> / <code>validate</code></td>
+<td>Local setup</td>
+<td>Strict version 2 policy template and protected validation</td>
+</tr>
+<tr>
+<td><code>config path</code> / <code>get-contexts</code> / <code>set-context</code> / <code>use-context</code> / <code>delete-context</code></td>
+<td>Operator client</td>
+<td>Manage named client contexts (<code>--use-context</code>)</td>
+</tr>
+<tr>
+<td><code>broker serve</code> / <code>serve</code></td>
 <td>Operator service</td>
-<td>Maintain WebSocket intake and worker/operator sockets</td>
+<td>Maintain WebSocket intake and worker/operator sockets (<code>serve</code> also orchestrates optional relay)</td>
 </tr>
 <tr>
 <td><code>status</code></td>
 <td>Operator</td>
-<td>Connectivity, scope and coverage</td>
+<td>Live broker connectivity (<code>connected</code>), scope and coverage</td>
 </tr>
 <tr>
 <td><code>event list</code> / <code>get</code> / <code>watch</code></td>
@@ -333,6 +357,16 @@ the broker cannot guarantee the model selects an appropriate one.</p>
 <td><code>memory list</code> / <code>set</code></td>
 <td>Operator</td>
 <td>Inspect or set quarantine/block/watch/clear records</td>
+</tr>
+<tr>
+<td><code>relay run</code> / <code>status</code> / <code>resolve</code> / <code>claim</code> / <code>consume</code></td>
+<td>Operator / supervisor</td>
+<td>Durable webhook delivery, reconciliation and supervisor deduplication</td>
+</tr>
+<tr>
+<td><code>relay check</code> / <code>notify</code></td>
+<td>Operator monitoring</td>
+<td>Real <code>status.connected</code> health probe, <code>reply_expires_at</code> queue alerting and FIFO alert delivery</td>
 </tr>
 <tr>
 <td><code>version</code></td>

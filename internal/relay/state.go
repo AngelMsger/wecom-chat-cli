@@ -124,6 +124,37 @@ func (s State) OldestQueuedAt() int64 {
 	return oldest
 }
 
+// EarliestExpiry returns the earliest reply_expires_at Unix-millisecond
+// deadline and its corresponding (expires - received) TTL in milliseconds across
+// all queued pending and inflight events, or zeros when the queue is empty.
+func (s State) EarliestExpiry() (expiresAtMs, ttlMs int64) {
+	consider := func(r Record) {
+		if r.Data.Expires <= 0 {
+			return
+		}
+		exp := r.Data.Expires * 1000
+		if expiresAtMs == 0 || exp < expiresAtMs {
+			expiresAtMs = exp
+			if r.Data.Received > 0 && r.Data.Expires > r.Data.Received {
+				ttlMs = (r.Data.Expires - r.Data.Received) * 1000
+			} else {
+				ttlMs = 0
+			}
+		}
+	}
+	for _, r := range s.Pending {
+		consider(r)
+	}
+	if s.Inflight != nil {
+		for _, thread := range s.Inflight.Batch.Threads {
+			for _, r := range thread.Events {
+				consider(r)
+			}
+		}
+	}
+	return expiresAtMs, ttlMs
+}
+
 func (s *State) Collect(p broker.Page, c Config, now time.Time) error {
 	if p.Watch == nil {
 		return stateError()

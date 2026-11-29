@@ -1,0 +1,13 @@
+[Unit]
+Description=Local failure alert for %i
+
+[Service]
+Type=oneshot
+# Default handler emits an error-priority syslog/journal entry only.
+# Replace ExecStart in an operator-owned drop-in to attach external alerting.
+ExecStart=/usr/bin/logger --priority daemon.err --tag wecom-chat-alert "WeCom Chat unit failed: %i"
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_UNIX

@@ -22,18 +22,24 @@ remain trusted across all those tasks. Never run competing subscribers to one bo
 expecting horizontal scaling; upstream displacement stops this service.</p>
 <h2 id="packages">Packages</h2>
 <p><code>cmd</code> contains the executable and deterministic doc generator. <code>internal/app</code>
-wires Cobra, kit output/errors/argv handling and environment-only task credentials.
-<code>internal/config</code> validates strict version 2 operator policy. <code>internal/broker</code>
-owns admission and socket roles; <code>tasks.go</code> owns capability/review enforcement.
-<code>internal/state</code> owns the locked atomic ledger and schema migration;
-<code>internal/securefs</code> checks every trusted path ancestor. <code>pkg/aibot</code> implements the
+wires Cobra, kit output/errors/argv handling, environment-only task credentials,
+offline <code>connect</code>, unified <code>serve</code>, named client contexts (<code>--use-context</code>) and
+<code>relay check</code>/<code>notify</code>. <code>internal/config</code> validates strict version 2 operator
+policy, offline <code>profile.yaml</code>, and <code>agent-cli-kit/config</code> named client contexts.
+<code>internal/broker</code> owns admission and socket roles; <code>tasks.go</code> owns
+capability/review enforcement. <code>internal/state</code> owns the locked atomic ledger
+and schema migration; <code>internal/securefs</code> checks every trusted path ancestor and
+single-hard-link private locks. <code>internal/monitor</code> owns systemd liveness probes,
+real operator <code>status.connected</code> checks, <code>reply_expires_at</code>-aware queue urgency
+evaluation, and edge-triggered FIFO outbox delivery. <code>pkg/aibot</code> implements the
 small WebSocket subset; <code>pkg/safejson</code> rejects ambiguous/deep/invalid JSON.
 <code>internal/relay</code> owns an independent metadata outbox and supervisor claim ledger;
 its sender never creates task grants. <code>pkg/transport</code> re-exports the kit with
 redirect-free, single-attempt POST defaults.
-Filesystem/JSON helpers retain the Channel CLI's MIT attribution.</p>
-<p>The shared kit is pinned to v0.9.0. Chat uses its errors, output, argv normalization
-and HTTP transport for relay POSTs. Upstream intake retains the dedicated
+Filesystem/JSON/monitor helpers retain the Channel CLI's MIT attribution.</p>
+<p>The shared kit is pinned to v0.9.0. Chat uses its errors, output, argv normalization,
+named client configuration, keyring credential store (for operator <code>connect</code>/<code>auth logout</code>
+only), and HTTP transport for relay POSTs. Upstream intake retains the dedicated
 WebSocket client; local Unix-socket requests explicitly refuse redirects. Webhook
 POSTs disable request-body replay even with <code>Idempotency-Key</code>; only the persisted
 relay state machine can authorize another attempt. Go 1.27.4 includes the current

@@ -95,3 +95,16 @@ Unix sockets only after `ECONNREFUSED` plus inode re-verification; report the
 first failing path and reason in `UNSAFE_PATH`. Persist sanitized `reply_failure`
 (`phase`, `code`, numeric `upstream_errcode`) without weakening at-most-once
 reply enforcement.
+
+Check real upstream connectivity through existing operator `status.connected`
+instead of adding fields to `WatchMetadata`. Base queue urgency alerts on the
+earliest `reply_expires_at` (clamped for short policies down to 10s) and use
+edge-triggered FIFO outbox delivery (`relay check` / `relay notify`) without
+exposing `WECOM_CHAT_*` env vars to notification exec handlers. Keep
+`wecom-chat.service` stopped on exit 11 (`CONNECTION_DISPLACED`) while allowing
+bounded crash restarts (`Restart=always`, `RestartPreventExitStatus=3 4 5 6 10 11`).
+Keep `connect` strictly offline by default (no WebSocket subscribe during setup),
+back named client contexts with `agent-cli-kit/config` alongside legacy `config
+example`/`config validate`, keep top-level `status` querying the broker directly,
+and share `broker.lock`, strict `0700`/`0750` directories and dual sockets
+between unified `serve` and `broker serve`.

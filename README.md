@@ -226,9 +226,19 @@ the broker; see `config example` for the complete version 2 schema.
 
 The 120-second deadline is local policy, not a guarantee about the upstream reply
 window. A shorter server window can reject a reply. Credentials never go in the
-policy: the broker receives `WECOM_CHAT_BOT_SECRET`; an isolated worker's executor
-receives only `WECOM_CHAT_TASK_TOKEN`. Neither belongs in argv, logs or chat history.
-Client connection flags are explicit; this CLI has no named-context or worker-login command.
+policy: the broker receives `WECOM_CHAT_BOT_SECRET` (or an operator keyring entry
+stored via `connect`); an isolated worker's executor receives only
+`WECOM_CHAT_TASK_TOKEN`. Neither belongs in argv, logs or chat history.
+
+For single-host operator convenience, offline `connect` writes `profile.yaml`,
+strict `broker.json`, an optional `relay.json`, and a named client context
+(`config path|get-contexts|set-context|use-context|delete-context`, preserving
+`config example` and `config validate`) without opening a WebSocket connection.
+Unified `serve` orchestrates the broker and optional relay over the exact same
+`broker.lock`, `0700`/`0750` directories, and dual-socket boundary as
+`broker serve`. Isolated workers never receive named contexts or keyring access;
+they continue to use explicit `--socket`, `--bot-id`, `--deployment`, and
+`WECOM_CHAT_TASK_TOKEN`.
 
 ## Sessions and host integration
 
@@ -263,9 +273,12 @@ the broker cannot guarantee the model selects an appropriate one.
 
 | Command | Role | Purpose |
 | --- | --- | --- |
-| `auth guide`, `config example`, `config validate` | Local setup | Credential guidance and protected policy validation |
-| `broker serve` | Operator service | Maintain WebSocket intake and worker/operator sockets |
-| `status` | Operator | Connectivity, scope and coverage |
+| `auth guide` / `logout` | Local setup | Credential guidance and operator keyring cleanup |
+| `connect` | Operator setup | Offline profile, `broker.json`, optional `relay.json` and named context setup |
+| `config example` / `validate` | Local setup | Strict version 2 policy template and protected validation |
+| `config path` / `get-contexts` / `set-context` / `use-context` / `delete-context` | Operator client | Manage named client contexts (`--use-context`) |
+| `broker serve` / `serve` | Operator service | Maintain WebSocket intake and worker/operator sockets (`serve` also orchestrates optional relay) |
+| `status` | Operator | Live broker connectivity (`connected`), scope and coverage |
 | `event list` / `get` / `watch` | Operator | Full audit reads; quiet-by-default pending reference stream |
 | `task issue` / `revoke` | Operator | Create or revoke an event-scoped worker grant |
 | `task get` | Worker | Read only the granted task |
@@ -274,6 +287,8 @@ the broker cannot guarantee the model selects an appropriate one.
 | `session reset` | Operator | Advance an expected epoch and invalidate old work |
 | `memory report` | Worker | Report a fixed risk reason for its event |
 | `memory list` / `set` | Operator | Inspect or set quarantine/block/watch/clear records |
+| `relay run` / `status` / `resolve` / `claim` / `consume` | Operator / supervisor | Durable webhook delivery, reconciliation and supervisor deduplication |
+| `relay check` / `notify` | Operator monitoring | Real `status.connected` health probe, `reply_expires_at` queue alerting and FIFO alert delivery |
 | `version` | Local | JSON version, commit and build time |
 
 The [generated command reference](docs/cli/README.md) lists all flags and matches

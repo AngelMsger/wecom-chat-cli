@@ -20,13 +20,17 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func NewRootCmd() *cobra.Command {
-	var socket, botID, deployment, format string
+func NewRootCmd() *cobra.Command { return newRootCmd(defaultChatRuntime()) }
+
+func newRootCmd(runtime chatRuntime) *cobra.Command {
+	var socket, botID, deployment, configDir, useContext, format string
 	var writes, dryRun bool
 	root := &cobra.Command{Use: "wecom-chat-cli", Short: "Isolate agents from untrusted WeCom smart-bot conversations", SilenceUsage: true, SilenceErrors: true}
-	root.PersistentFlags().StringVar(&socket, "socket", "", "Absolute worker or trusted operator Unix socket path")
-	root.PersistentFlags().StringVar(&botID, "bot-id", "", "Expected bot ID from the operator")
-	root.PersistentFlags().StringVar(&deployment, "deployment", "", "Expected deployment name from the operator")
+	root.PersistentFlags().StringVar(&socket, "socket", "", "Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)")
+	root.PersistentFlags().StringVar(&botID, "bot-id", "", "Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)")
+	root.PersistentFlags().StringVar(&deployment, "deployment", "", "Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)")
+	root.PersistentFlags().StringVar(&configDir, "config-dir", "", "Client/profile directory override (or WECOM_CHAT_CONFIG)")
+	root.PersistentFlags().StringVar(&useContext, "use-context", "", "Select a named client context (or WECOM_CHAT_CONTEXT)")
 	root.PersistentFlags().StringVar(&format, "format", "json", "Output: json or ndjson (trust fields cannot be removed)")
 	root.PersistentFlags().BoolVar(&writes, "allow-writes", false, "Permit this invocation's mutation; grants no server authority")
 	root.PersistentFlags().BoolVar(&dryRun, "dry-run", false, "Validate a write without state changes or remote sends")
@@ -39,23 +43,44 @@ func NewRootCmd() *cobra.Command {
 	emit := func(c *cobra.Command, v any) error {
 		return output.Emit(v, output.Options{Format: format, Writer: c.OutOrStdout()})
 	}
-	root.AddCommand((&relayApp{socket: &socket, bot: &botID, deployment: &deployment, writes: &writes, dry: &dryRun, emit: emit}).commands())
+	resolveRequired := func(c *cobra.Command) (string, string, string, error) {
+		return resolveBrokerScope(c, configDir, useContext, socket, botID, deployment, true)
+	}
+	resolveOptional := func(c *cobra.Command) (string, string, string, error) {
+		return resolveBrokerScope(c, configDir, useContext, socket, botID, deployment, false)
+	}
+	root.AddCommand((&relayApp{
+		socket:               &socket,
+		bot:                  &botID,
+		deployment:           &deployment,
+		format:               &format,
+		writes:               &writes,
+		dry:                  &dryRun,
+		emit:                 emit,
+		monitor:              runtime.monitor,
+		resolveScopeRequired: resolveRequired,
+		resolveScopeOptional: resolveOptional,
+	}).commands())
 	call := func(c *cobra.Command, r broker.Request, write bool) error {
-		if !config.ID(botID) || !config.ID(deployment) {
-			return e.New(e.CategoryUsage, "SCOPE_REQUIRED", "Supply --bot-id and --deployment from the broker operator.")
+		sock, bot, dep, err := resolveRequired(c)
+		if err != nil {
+			return err
+		}
+		if !config.ID(bot) || !config.ID(dep) {
+			return e.New(e.CategoryUsage, "SCOPE_REQUIRED", "Supply --bot-id and --deployment from the broker operator (or select a named context).")
 		}
 		if write && !dryRun && !writes {
 			return e.ReadOnlyBlocked(r.Op, e.ReadOnlyMode{DryRun: true})
 		}
-		r.BotID = botID
-		r.Deployment = deployment
+		r.BotID = bot
+		r.Deployment = dep
 		r.DryRun = dryRun
 		if r.Op == "task.get" || r.Op == "reply.propose" || r.Op == "memory.report" {
 			r.Token = os.Getenv("WECOM_CHAT_TASK_TOKEN")
 		}
 		ctx, cancel := context.WithTimeout(c.Context(), 35*time.Second)
 		defer cancel()
-		v, err := broker.Call(ctx, socket, r)
+		v, err := broker.Call(ctx, sock, r)
 		if err != nil {
 			return err
 		}
@@ -71,8 +96,10 @@ func NewRootCmd() *cobra.Command {
 	root.AddCommand(&cobra.Command{Use: "version", Short: "Show the local CLI version", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		return emit(c, map[string]string{"version": constants.Version, "commit": constants.Commit, "build_time": constants.BuildTime})
 	}})
+	root.AddCommand(connectCommand(runtime, &configDir, &botID, &deployment, &dryRun, emit))
+	root.AddCommand(serveCommand(runtime, &configDir, &dryRun, emit))
 	root.AddCommand(&cobra.Command{Use: "status", Short: "Inspect broker connectivity and scope", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error { return call(c, broker.Request{Op: "status"}, false) }})
-	cfg := &cobra.Command{Use: "config", Short: "Inspect operator policy"}
+	cfg := &cobra.Command{Use: "config", Short: "Inspect operator policy and manage named client contexts"}
 	cfg.AddCommand(&cobra.Command{Use: "example", Short: "Print a deny-by-default operator policy", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error { return emit(c, config.Example()) }})
 	var policyPath string
 	validate := &cobra.Command{Use: "validate", Short: "Validate a protected operator policy offline", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
@@ -84,11 +111,20 @@ func NewRootCmd() *cobra.Command {
 	}}
 	validate.Flags().StringVar(&policyPath, "policy", "", "Absolute policy JSON path")
 	cfg.AddCommand(validate)
+	addContextCommands(cfg, &configDir, &format, &dryRun, emit)
 	root.AddCommand(cfg)
-	auth := &cobra.Command{Use: "auth", Short: "Read credential provisioning guidance"}
+	auth := &cobra.Command{Use: "auth", Short: "Read credential provisioning guidance and manage saved operator secrets"}
 	auth.AddCommand(&cobra.Command{Use: "guide", Short: "Explain broker-only smart-bot credentials", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		return emit(c, map[string]any{"mode": "smart_bot_api_long_connection", "bot_id": "Obtain Bot ID from the smart-bot API configuration in WeCom administration.", "secret": "Set WECOM_CHAT_BOT_SECRET only in the isolated broker process environment.", "documentation": "https://github.com/WecomTeam/aibot-node-sdk", "coexistence": "Use a dedicated test bot first. A new subscriber can displace an existing connection; changing API mode can disable an existing webhook.", "next_steps": []string{"wecom-chat-cli config example"}})
+		return emit(c, map[string]any{
+			"mode":          "smart_bot_api_long_connection",
+			"bot_id":        "Obtain Bot ID from the smart-bot API configuration in WeCom administration.",
+			"secret":        "Set WECOM_CHAT_BOT_SECRET in the isolated broker process environment, or save it locally via offline `wecom-chat-cli connect`.",
+			"documentation": "https://github.com/WecomTeam/aibot-node-sdk",
+			"coexistence":   "Use a dedicated test bot first. `connect` is offline and never opens a WebSocket; starting `serve` or `broker serve` can displace an existing connection.",
+			"next_steps":    []string{"wecom-chat-cli connect --bot-id BOT_ID --deployment support --dry-run", "wecom-chat-cli config example", "wecom-chat-cli serve --dry-run"},
+		})
 	}})
+	auth.AddCommand(authLogoutCommand(runtime, &configDir, &botID, &dryRun, emit))
 	root.AddCommand(auth)
 	service := &cobra.Command{Use: "broker", Short: "Run the credential-holding operator service"}
 	var servePolicy string
@@ -112,7 +148,7 @@ func NewRootCmd() *cobra.Command {
 		if err = s.Expire(time.Now(), p.RetentionSeconds); err != nil {
 			return err
 		}
-		client := aibot.New(p.BotID, secret)
+		client := runtime.client(p.BotID, secret)
 		b := broker.New(p, s, client, secret)
 		return b.Serve(c.Context(), func(ctx context.Context) error {
 			err := client.Run(ctx, b.Ingest, func(status string) {
@@ -155,7 +191,11 @@ func NewRootCmd() *cobra.Command {
 	var maxEvents int
 	var replay bool
 	watch := &cobra.Command{Use: "watch", Short: "Stream new pending event references; explicit replay or cursor resumes history", Long: "A trusted ordinary supervisor runs this bounded stream, never a scheduled model turn.\nBy default start at the current ledger head and emit only metadata for live, unassigned\nevents. Use --replay for retained pending work or --cursor to resume. Output is not\ndurable host acceptance: enqueue and deduplicate before saving progress or starting a model.", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		if duration < time.Second || duration > time.Hour || maxEvents < 1 || maxEvents > 10000 || !config.ID(botID) || !config.ID(deployment) {
+		sock, bot, dep, err := resolveRequired(c)
+		if err != nil {
+			return err
+		}
+		if duration < time.Second || duration > time.Hour || maxEvents < 1 || maxEvents > 10000 || !config.ID(bot) || !config.ID(dep) {
 			return e.New(e.CategoryUsage, "INVALID_WATCH", "Use duration 1s..1h, max-events 1..10000 and explicit bot/deployment scope.")
 		}
 		if replay && watchCursor != "" {
@@ -180,7 +220,7 @@ func NewRootCmd() *cobra.Command {
 			if next == "" {
 				waitMillis = 0
 			}
-			v, err := broker.Call(ctx, socket, broker.Request{Op: "event.watch", BotID: botID, Deployment: deployment, Cursor: next, Replay: replayPending, Limit: min(100, maxEvents-count), WaitMillis: waitMillis})
+			v, err := broker.Call(ctx, sock, broker.Request{Op: "event.watch", BotID: bot, Deployment: dep, Cursor: next, Replay: replayPending, Limit: min(100, maxEvents-count), WaitMillis: waitMillis})
 			if err != nil {
 				if ctx.Err() != nil {
 					break
