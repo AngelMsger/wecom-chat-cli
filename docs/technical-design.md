@@ -143,14 +143,19 @@ alongside every reference before atomically saving the page cursor and outbox.
 Existing clients keep using opaque cursors; they need not decode their internals.
 
 The relay ports Channel's locked, fsynced atomic JSON snapshots, immutable batches,
-explicit ACK/HTTP acceptance modes, receipts, retries and pacing. Configuration
-and queue belong to a trusted service, independently of broker credentials and
-supervisor processing state. Its binding covers socket, bot, deployment and the
-entire delivery configuration. Pending references group by session plus epoch;
-no distinct message is collapsed. Never-attempted expired notifications can be
-removed with persisted counts; attempted payloads stay immutable across explicit
-retry-budget resets using a separate persisted lifetime attempt marker. A claim stores
-new event IDs and recoverable work atomically before returning any work, with
+explicit ACK/HTTP acceptance modes, receipts, separated scan/delivery retries,
+sanitized diagnostics and pacing. Configuration and queue belong to a trusted
+service, independently of broker credentials and supervisor processing state. Its
+consumer binding covers socket, bot, deployment, destination URL and delivery
+mode, decoupling operational tuning (`timeout_seconds`, retry limits, batching,
+pacing and explicit `proxy_url`) while migrating v0.4.0 queues in place via
+`legacy_consumer`. Pre-connect DNS/dial/proxy/TLS failures in `http_accepted`
+mode classify as retryable `RELAY_UNREACHABLE`; post-send uncertainty halts until
+`relay resolve`. Pending references group by session plus epoch; no distinct
+message is collapsed. Never-attempted expired notifications can be removed with
+persisted counts; attempted payloads stay immutable across explicit retry-budget
+resets using a separate persisted lifetime attempt marker. A claim stores new
+event IDs and recoverable work atomically before returning any work, with
 non-expiring claims and explicit completion. The host still owns job scheduling,
 leases, token provisioning and recovery of ambiguous execution.
 
@@ -226,10 +231,15 @@ callback's connection generation again. Never substitute a proactive-send endpoi
 
 Explicit upstream rejection/unavailable connection becomes terminal `failed`;
 missing acknowledgements, cancellation or ambiguous I/O become `uncertain`.
-Restart converts leftover `sending` to `uncertain`. Persistence failure poisons the
-store. Repeated operator approval returns the stored outcome without sending;
-no new task, draft or key may replay that event. Known outcomes remain inspectable
-through the operator even after task expiry or raw-text erasure.
+Failed and uncertain sends also persist a sanitized `reply_failure` record
+(`phase`, `code`, and optional numeric `upstream_errcode`, never raw upstream
+error messages) so `event get` and `reply get` distinguish pre-send failures,
+explicit upstream rejections and uncertain waits across restarts.
+Restart converts leftover `sending` to `uncertain` (`ws_send`/`PROCESS_INTERRUPTED`).
+Persistence failure poisons the store. Repeated operator approval returns the
+stored outcome without sending; no new task, draft or key may replay that event.
+Known outcomes remain inspectable through the operator even after task expiry or
+raw-text erasure.
 
 ## Risk reports and operator memory
 

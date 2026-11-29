@@ -266,6 +266,9 @@ func (b *Broker) eventView(d state.Snapshot, ev state.Event) any {
 	if ev.Proposal != nil {
 		v["proposal"] = map[string]any{"digest": ev.Proposal.Digest, "review_status": ev.Proposal.ReviewStatus, "template": ev.Proposal.Template}
 	}
+	if ev.ReplyFailure != nil {
+		v["reply_failure"] = ev.ReplyFailure
+	}
 	return wrap(v)
 }
 

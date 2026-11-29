@@ -1,6 +1,6 @@
 ## wecom-chat-cli relay status
 
-Read local delivery counts and timestamps; this does not probe process liveness
+Read local delivery counts, timestamps and failure causes; this does not probe process liveness
 
 ```
 wecom-chat-cli relay status [flags]

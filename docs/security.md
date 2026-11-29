@@ -86,7 +86,9 @@ mechanism the worker cannot invoke. Provision this layout:
 The example socket filename remains `bridge.sock` because it identifies the local
 broker channel, not another public CLI. Every path ancestor must be root/service
 owned and not group/world-writable (except trusted sticky temporary roots for
-tests). Symlinked ancestors and unexpected file hard links are rejected.
+tests). Symlinked ancestors and unexpected file hard links are rejected;
+`UNSAFE_PATH` reports the first failing path and reason without exposing file
+contents or weakening ancestor checks.
 
 Review [the service unit](../deploy/wecom-chat.service) and
 [runtime directory configuration](../deploy/wecom-chat.tmpfiles.conf) before
@@ -95,11 +97,13 @@ binary at `/usr/local/bin/wecom-chat-cli`, provision the policy and broker-only
 environment, validate, then deliberately start the service. Automatic restart is
 disabled to avoid fighting another bot subscriber after displacement.
 
-If an unclean exit leaves sockets behind, verify no service is active and preserve
-the ledger before removing only the stale socket entries. The CLI refuses to
-unlink an existing endpoint automatically. Never remove the ledger to clear a
-send failure or full capacity. Keep logs free of raw content and credentials.
-Use encrypted storage and appropriate backup retention for personal data.
+If an unclean exit leaves dead Unix sockets behind, broker startup checks that
+the path is a Unix socket, probes liveness, re-verifies inode identity on
+`ECONNREFUSED`, and removes only the confirmed inactive socket before rebinding.
+Live sockets and non-socket files are rejected with `SOCKET_EXISTS` and left
+untouched. Never remove the ledger to clear a send failure or full capacity.
+Keep logs free of raw content and credentials. Use encrypted storage and
+appropriate backup retention for personal data.
 
 ## Relay service boundary
 

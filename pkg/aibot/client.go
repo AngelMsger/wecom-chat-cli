@@ -97,44 +97,66 @@ func (c *Client) Generation() string {
 	return c.current.generation
 }
 
+type ReplyPhase string
+
+const (
+	PhasePreSend ReplyPhase = "pre_send"
+	PhaseSend    ReplyPhase = "ws_send"
+	PhaseAck     ReplyPhase = "ws_ack"
+)
+
+// ReplyError records how far a single WebSocket reply progressed and any
+// numeric upstream rejection code without retaining raw messages or payloads.
+type ReplyError struct {
+	Phase           ReplyPhase `json:"phase"`
+	Code            string     `json:"code"`
+	UpstreamErrcode *int       `json:"upstream_errcode,omitempty"`
+	cause           error
+}
+
+func (e *ReplyError) Error() string     { return string(e.Phase) + ": " + e.Code }
+func (e *ReplyError) Unwrap() error     { return e.cause }
+func (e *ReplyError) Unsubmitted() bool { return e.Phase == PhasePreSend }
+
 // Reply uses only the original callback's request ID. No proactive send exists.
 func (c *Client) Reply(ctx context.Context, generation, reqID, streamID, text string) error {
 	c.mu.Lock()
 	s := c.current
 	c.mu.Unlock()
 	if s == nil || s.generation != generation {
-		return ErrUnavailable
+		return &ReplyError{Phase: PhasePreSend, Code: "CONNECTION_UNAVAILABLE", cause: ErrUnavailable}
 	}
 	ch := make(chan Frame, 1)
 	s.mu.Lock()
 	if _, ok := s.pending[reqID]; ok {
 		s.mu.Unlock()
-		return ErrUnavailable
+		return &ReplyError{Phase: PhasePreSend, Code: "DUPLICATE_REQUEST_ID", cause: ErrUnavailable}
 	}
 	s.pending[reqID] = ch
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); delete(s.pending, reqID); s.mu.Unlock() }()
 	f := frame("aibot_respond_msg", reqID, map[string]any{"msgtype": "stream", "stream": map[string]any{"id": streamID, "content": text, "finish": true}})
 	if err := s.write(f); err != nil {
-		return ErrUncertain
+		return &ReplyError{Phase: PhaseSend, Code: "WRITE_FAILED", cause: ErrUncertain}
 	}
 	t := time.NewTimer(c.ackTimeout)
 	defer t.Stop()
 	select {
 	case ack := <-ch:
 		if ack.ErrCode == nil {
-			return ErrUncertain
+			return &ReplyError{Phase: PhaseAck, Code: "ACK_MALFORMED", cause: ErrUncertain}
 		}
 		if *ack.ErrCode != 0 {
-			return ErrRejected
+			ec := *ack.ErrCode
+			return &ReplyError{Phase: PhaseAck, Code: "UPSTREAM_REJECTED", UpstreamErrcode: &ec, cause: ErrRejected}
 		}
 		return nil
 	case <-ctx.Done():
-		return ErrUncertain
+		return &ReplyError{Phase: PhaseAck, Code: "ACK_CANCELED", cause: ErrUncertain}
 	case <-s.done:
-		return ErrUncertain
+		return &ReplyError{Phase: PhaseAck, Code: "CONNECTION_CLOSED", cause: ErrUncertain}
 	case <-t.C:
-		return ErrUncertain
+		return &ReplyError{Phase: PhaseAck, Code: "ACK_TIMEOUT", cause: ErrUncertain}
 	}
 }
 

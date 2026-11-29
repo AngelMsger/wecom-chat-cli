@@ -368,7 +368,7 @@ Available Commands:
   consume     Record a claimed batch as processed or failed; never send chat replies
   resolve     Reconcile an unknown HTTP acceptance using verified host evidence
   run         Trusted service: deliver nonempty metadata batches without a model
-  status      Read local delivery counts and timestamps; this does not probe process liveness
+  status      Read local delivery counts, timestamps and failure causes; this does not probe process liveness
 
 Global Flags:
       --allow-writes        Permit this invocation's mutation; grants no server authority
@@ -458,11 +458,12 @@ Usage:
 
 Flags:
       --config string       Private fixed-destination relay JSON (required)
-      --duration duration   Maximum service session duration, up to 24h; resume the same state (default 5m0s)
+      --duration duration   Optional maximum service session duration (0 runs continuously until interrupted)
       --interval duration   Minimum local broker scan interval, 1s..1m (default 1s)
-      --max-batches int     Maximum acknowledged or HTTP-accepted batches in this session (default 1000)
+      --max-batches int     Optional maximum acknowledged or HTTP-accepted batches in this session (0 for unlimited)
       --replay              Replay retained pending work only when creating new state; default starts quietly now
       --retry-failed        Explicitly reset retry budgets after repair; never replays an unknown outcome
+      --retry-scan          Resume a repaired scan with a fresh scan allowance while preserving delivery attempts
       --state string        Durable JSON queue in an existing private service-owned directory (required)
 
 Global Flags:
@@ -476,7 +477,7 @@ Global Flags:
 
 ## wecom-chat-cli relay status
 
-Read local delivery counts and timestamps; this does not probe process liveness
+Read local delivery counts, timestamps and failure causes; this does not probe process liveness
 
 ```text
 Usage:

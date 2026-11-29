@@ -30,4 +30,4 @@ wecom-chat-cli relay [flags]
 * [wecom-chat-cli relay consume](wecom-chat-cli_relay_consume.md)	 - Record a claimed batch as processed or failed; never send chat replies
 * [wecom-chat-cli relay resolve](wecom-chat-cli_relay_resolve.md)	 - Reconcile an unknown HTTP acceptance using verified host evidence
 * [wecom-chat-cli relay run](wecom-chat-cli_relay_run.md)	 - Trusted service: deliver nonempty metadata batches without a model
-* [wecom-chat-cli relay status](wecom-chat-cli_relay_status.md)	 - Read local delivery counts and timestamps; this does not probe process liveness
+* [wecom-chat-cli relay status](wecom-chat-cli_relay_status.md)	 - Read local delivery counts, timestamps and failure causes; this does not probe process liveness

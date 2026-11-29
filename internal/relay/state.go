@@ -16,15 +16,17 @@ import (
 const maxStateBytes = 16 << 20
 
 type Delivery struct {
-	Batch       Batch  `json:"batch"`
-	Attempts    int    `json:"attempts"`
-	Attempted   bool   `json:"attempted,omitempty"`
-	NextAttempt int64  `json:"next_attempt_at"`
-	Status      string `json:"status,omitempty"`
-	LastAttempt int64  `json:"last_attempt_at,omitempty"`
-	HTTPStatus  int    `json:"http_status,omitempty"`
-	Evidence    string `json:"evidence,omitempty"`
-	Failure     string `json:"terminal_error,omitempty"`
+	TimeoutSeconds int    `json:"timeout_seconds,omitempty"`
+	Batch          Batch  `json:"batch"`
+	Attempts       int    `json:"attempts"`
+	Attempted      bool   `json:"attempted,omitempty"`
+	NextAttempt    int64  `json:"next_attempt_at"`
+	Status         string `json:"status,omitempty"`
+	LastAttempt    int64  `json:"last_attempt_at,omitempty"`
+	HTTPStatus     int    `json:"http_status,omitempty"`
+	Evidence       string `json:"evidence,omitempty"`
+	Failure        string `json:"terminal_error,omitempty"`
+	QueuedAt       int64  `json:"queued_at,omitempty"`
 }
 
 // WasAttempted includes snapshots written before the lifetime marker existed.
@@ -51,32 +53,41 @@ type Receipt struct {
 }
 
 type State struct {
-	Version         int       `json:"relay_version"`
-	Consumer        string    `json:"consumer"`
-	Identity        Identity  `json:"identity"`
-	Binding         string    `json:"binding"`
-	Cursor          string    `json:"cursor"`
-	Replay          bool      `json:"replay,omitempty"`
-	Expired         int64     `json:"expired_events"`
-	After           int64     `json:"collected_sequence"`
-	Coverage        string    `json:"coverage"`
-	Pending         []Record  `json:"pending"`
-	PendingSince    int64     `json:"pending_since"`
-	Inflight        *Delivery `json:"inflight,omitempty"`
-	Collected       int64     `json:"collected_events"`
-	Filtered        int64     `json:"filtered_events"`
-	Acknowledged    int64     `json:"acknowledged_events"`
-	AckedBatches    int64     `json:"acknowledged_batches"`
-	LastScan        int64     `json:"last_scan_at"`
-	LastAck         int64     `json:"last_ack_at"`
-	ScanFailures    int       `json:"scan_failures"`
-	NextScan        int64     `json:"next_scan_at"`
-	DeliveryMode    string    `json:"delivery_mode,omitempty"`
-	AcceptedEvents  int64     `json:"accepted_events,omitempty"`
-	AcceptedBatches int64     `json:"accepted_batches,omitempty"`
-	LastAccepted    int64     `json:"last_accepted_at,omitempty"`
-	Receipts        []Receipt `json:"receipts,omitempty"`
-	NextDelivery    int64     `json:"next_delivery_at,omitempty"`
+	StartedAt         int64         `json:"started_at,omitempty"`
+	ScanBlocked       e.Category    `json:"scan_blocked,omitempty"`
+	RetryStarted      bool          `json:"scan_retry_started,omitempty"`
+	FirstFailure      int64         `json:"first_scan_failure_at,omitempty"`
+	ScanHistory       []ErrorRecord `json:"scan_history,omitempty"`
+	QueueLimit        int           `json:"queue_limit,omitempty"`
+	Version           int           `json:"relay_version"`
+	Consumer          string        `json:"consumer"`
+	LegacyConsumer    string        `json:"legacy_consumer,omitempty"`
+	Identity          Identity      `json:"identity"`
+	Binding           string        `json:"binding"`
+	Cursor            string        `json:"cursor"`
+	Replay            bool          `json:"replay,omitempty"`
+	Expired           int64         `json:"expired_events"`
+	After             int64         `json:"collected_sequence"`
+	Coverage          string        `json:"coverage"`
+	Pending           []Record      `json:"pending"`
+	PendingSince      int64         `json:"pending_since"`
+	Inflight          *Delivery     `json:"inflight,omitempty"`
+	Collected         int64         `json:"collected_events"`
+	Filtered          int64         `json:"filtered_events"`
+	Acknowledged      int64         `json:"acknowledged_events"`
+	AckedBatches      int64         `json:"acknowledged_batches"`
+	LastScan          int64         `json:"last_scan_at"`
+	LastAck           int64         `json:"last_ack_at"`
+	ScanFailures      int           `json:"scan_failures"`
+	NextScan          int64         `json:"next_scan_at"`
+	DeliveryMode      string        `json:"delivery_mode,omitempty"`
+	AcceptedEvents    int64         `json:"accepted_events,omitempty"`
+	AcceptedBatches   int64         `json:"accepted_batches,omitempty"`
+	LastAccepted      int64         `json:"last_accepted_at,omitempty"`
+	Receipts          []Receipt     `json:"receipts,omitempty"`
+	NextDelivery      int64         `json:"next_delivery_at,omitempty"`
+	LastScanError     *ErrorRecord  `json:"last_scan_error,omitempty"`
+	LastDeliveryError *ErrorRecord  `json:"last_delivery_error,omitempty"`
 }
 
 func (s State) Depth() int {
@@ -87,6 +98,30 @@ func (s State) Depth() int {
 		}
 	}
 	return n
+}
+
+// OldestQueuedAt returns the earliest Unix-millisecond enqueue timestamp across
+// pending and inflight work, or zero when unavailable. Legacy inflight batches
+// fall back to the broker's receipt time as an upper bound on queue age.
+func (s State) OldestQueuedAt() int64 {
+	oldest := s.PendingSince
+	if s.Inflight != nil {
+		queuedAt := s.Inflight.QueuedAt
+		if queuedAt == 0 {
+			for _, thread := range s.Inflight.Batch.Threads {
+				for _, record := range thread.Events {
+					at := record.Data.Received * 1000
+					if at > 0 && (queuedAt == 0 || at < queuedAt) {
+						queuedAt = at
+					}
+				}
+			}
+		}
+		if queuedAt > 0 && (oldest == 0 || queuedAt < oldest) {
+			oldest = queuedAt
+		}
+	}
+	return oldest
 }
 
 func (s *State) Collect(p broker.Page, c Config, now time.Time) error {
@@ -147,7 +182,7 @@ func (s *State) Seal(c Config, now time.Time) bool {
 		b.Threads[i].Events = append(b.Threads[i].Events, r)
 	}
 	b.ID = batchID(s.Consumer, b)
-	s.Inflight = &Delivery{Batch: b}
+	s.Inflight = &Delivery{Batch: b, QueuedAt: s.PendingSince}
 	s.Pending = append([]Record(nil), s.Pending[n:]...)
 	if len(s.Pending) == 0 {
 		s.PendingSince = 0
@@ -262,7 +297,22 @@ func Read(path string) (State, bool, error) {
 }
 
 func (s State) Validate() error {
-	if s.Version != 1 || !validHex(s.Consumer, 32) || s.After < 0 || s.Depth() > 10000 || s.ScanFailures < 0 || s.ScanFailures > 21 || s.Expired < 0 || s.Filtered < 0 || s.Acknowledged < 0 || s.Collected != s.Filtered+s.Expired+s.Acknowledged+s.AcceptedEvents+int64(s.Depth()) || s.AckedBatches < 0 || (len(s.Pending) > 0 && s.PendingSince <= 0) {
+	if len(s.ScanHistory) > 8 || s.QueueLimit < 0 || s.QueueLimit > 10000 || s.StartedAt < 0 || s.FirstFailure < 0 || (s.ScanBlocked != "" && s.LastScanError == nil) || (s.RetryStarted && s.ScanFailures == 0) {
+		return stateError()
+	}
+	for i := range s.ScanHistory {
+		if !s.ScanHistory[i].valid("scan") {
+			return stateError()
+		}
+	}
+	if !s.LastScanError.valid("scan") || !s.LastDeliveryError.valid("delivery") {
+		return stateError()
+	}
+	maxScanFailures := 21
+	if s.LastScanError != nil && s.LastScanError.RetryLimit < 0 {
+		maxScanFailures = MaxUnlimitedScanFailures
+	}
+	if s.Version != 1 || !validHex(s.Consumer, 32) || (s.LegacyConsumer != "" && (!validHex(s.LegacyConsumer, 32) || s.LegacyConsumer == s.Consumer)) || s.After < 0 || s.Depth() > 10000 || s.ScanFailures < 0 || s.ScanFailures > maxScanFailures || s.Expired < 0 || s.Filtered < 0 || s.Acknowledged < 0 || s.Collected != s.Filtered+s.Expired+s.Acknowledged+s.AcceptedEvents+int64(s.Depth()) || s.AckedBatches < 0 || (len(s.Pending) > 0 && s.PendingSince <= 0) {
 		return stateError()
 	}
 	if s.DeliveryMode != "" && s.DeliveryMode != HTTPAccepted {
@@ -271,10 +321,13 @@ func (s State) Validate() error {
 	if (s.DeliveryMode == "" && (s.AcceptedEvents != 0 || s.AcceptedBatches != 0 || s.LastAccepted != 0 || len(s.Receipts) != 0)) || len(s.Receipts) > 10000 || s.AcceptedBatches != int64(len(s.Receipts)) || s.AcceptedEvents < 0 || s.NextDelivery < 0 {
 		return stateError()
 	}
+	validBatchID := func(b Batch) bool {
+		return b.ID == batchID(s.Consumer, b) || (s.LegacyConsumer != "" && b.ID == batchID(s.LegacyConsumer, b))
+	}
 	accepted := int64(0)
 	receipts := map[string]bool{}
 	for _, r := range s.Receipts {
-		if r.Batch.ID != r.ID || r.Batch.Identity != s.Identity || r.Batch.Validate() != nil || r.Batch.ID != batchID(s.Consumer, r.Batch) || len(r.ID) != 64 || receipts[r.ID] || r.Status != "accepted" || r.Events < 1 || r.Events > 100 || r.Attempts < 1 || r.Attempts > 21 || r.AcceptedAt <= 0 {
+		if r.Batch.ID != r.ID || r.Batch.Identity != s.Identity || r.Batch.Validate() != nil || !validBatchID(r.Batch) || len(r.ID) != 64 || receipts[r.ID] || r.Status != "accepted" || r.Events < 1 || r.Events > 100 || r.Attempts < 1 || r.Attempts > 21 || r.AcceptedAt <= 0 {
 			return stateError()
 		}
 		count := 0
@@ -320,7 +373,7 @@ func (s State) Validate() error {
 		if receipts[d.Batch.ID] || (s.DeliveryMode == "" && d.Status != "") || (d.Status != "" && d.Status != "sending" && d.Status != "unknown" && d.Status != "rejected") || (d.Status != "" && d.Attempts < 1) {
 			return stateError()
 		}
-		if d.Attempts < 0 || d.Attempts > 21 || d.Batch.Validate() != nil || d.Batch.Identity != s.Identity || len(d.Batch.Threads) == 0 || d.Batch.ID != batchID(s.Consumer, d.Batch) {
+		if d.TimeoutSeconds < 0 || d.TimeoutSeconds > MaxDeliveryTimeoutSeconds || d.QueuedAt < 0 || d.Attempts < 0 || d.Attempts > 21 || d.Batch.Validate() != nil || d.Batch.Identity != s.Identity || len(d.Batch.Threads) == 0 || !validBatchID(d.Batch) {
 			return stateError()
 		}
 		for _, t := range d.Batch.Threads {

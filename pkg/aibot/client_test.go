@@ -211,3 +211,53 @@ func TestHeartbeatRequiresAcknowledgement(t *testing.T) {
 		t.Fatal("invalid heartbeat wire format")
 	}
 }
+
+func TestReplyErrorDiagnosticsPreservesPhaseAndUpstreamCode(t *testing.T) {
+	c := peer(t, func(conn *websocket.Conn) {
+		if !authenticate(t, conn) {
+			return
+		}
+		conn.WriteJSON(callback())
+		var f Frame
+		if conn.ReadJSON(&f) != nil {
+			return
+		}
+		conn.WriteJSON(map[string]any{"headers": f.Headers, "errcode": 85001, "errmsg": "secret-upstream-detail"})
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	got := make(chan string, 1)
+	done := make(chan error, 1)
+	go func() { done <- c.once(ctx, func(_ Frame, g string) error { got <- g; return nil }, func(string) {}) }()
+
+	var g string
+	select {
+	case g = <-got:
+	case <-time.After(time.Second):
+		t.Fatal("no callback")
+	}
+
+	// Stale generation is classified as pre_send / Unsubmitted.
+	err := c.Reply(ctx, "wrong-gen", "callback1", "stream1", "hello")
+	var re *ReplyError
+	if !errors.Is(err, ErrUnavailable) || !errors.As(err, &re) || !re.Unsubmitted() || re.Phase != PhasePreSend || re.Code != "CONNECTION_UNAVAILABLE" {
+		t.Fatalf("stale generation error = %#v", err)
+	}
+
+	// Non-zero upstream errcode preserves numeric code without leaking errmsg.
+	err = c.Reply(ctx, g, "callback1", "stream1", "hello")
+	re = nil
+	if !errors.Is(err, ErrRejected) || !errors.As(err, &re) || re.Unsubmitted() || re.Phase != PhaseAck || re.Code != "UPSTREAM_REJECTED" || re.UpstreamErrcode == nil || *re.UpstreamErrcode != 85001 {
+		t.Fatalf("upstream rejection error = %#v", err)
+	}
+	if strings.Contains(err.Error(), "secret-upstream-detail") {
+		t.Fatalf("raw errmsg leaked: %s", err.Error())
+	}
+	cancel()
+	<-done
+}

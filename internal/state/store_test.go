@@ -55,12 +55,41 @@ func TestDurabilityLockScopeAndRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if s.View().ID != id || s.View().Events[0].ReplyStatus != "uncertain" {
-		t.Fatal("crash replay risk")
+	if s.View().ID != id || s.View().Events[0].ReplyStatus != "uncertain" || s.View().Events[0].ReplyFailure == nil || s.View().Events[0].ReplyFailure.Phase != "ws_send" || s.View().Events[0].ReplyFailure.Code != "PROCESS_INTERRUPTED" {
+		t.Fatal("crash replay risk or missing crash diagnostic")
 	}
 	info, _ := os.Stat(filepath.Join(d, "ledger.json"))
 	if info.Mode().Perm() != 0600 {
 		t.Fatal("ledger permissions")
+	}
+}
+
+func TestReplyFailureValidation(t *testing.T) {
+	zero := 0
+	badCode := 85001
+	base := func(status string, f *ReplyFailure) Snapshot {
+		return Snapshot{
+			Version:       2,
+			ID:            RandomID(),
+			Scope:         "support/bot",
+			Events:        []Event{{ID: "ev1", Sequence: 1, ReplyStatus: status, ReplyFailure: f}},
+			Memory:        map[string]Memory{},
+			SessionEpochs: map[string]int64{},
+		}
+	}
+	if !validSnapshot(base("failed", &ReplyFailure{Phase: "ws_ack", Code: "UPSTREAM_REJECTED", UpstreamErrcode: &badCode})) {
+		t.Fatal("rejected valid reply failure")
+	}
+	for _, snap := range []Snapshot{
+		base("sent", &ReplyFailure{Phase: "ws_ack", Code: "UPSTREAM_REJECTED"}),
+		base("", &ReplyFailure{Phase: "pre_send", Code: "TASK_EXPIRED"}),
+		base("failed", &ReplyFailure{Phase: "bogus", Code: "UPSTREAM_REJECTED"}),
+		base("failed", &ReplyFailure{Phase: "ws_ack", Code: "lowercase_bad"}),
+		base("failed", &ReplyFailure{Phase: "ws_ack", Code: "UPSTREAM_REJECTED", UpstreamErrcode: &zero}),
+	} {
+		if validSnapshot(snap) {
+			t.Fatalf("accepted invalid reply failure snapshot: %#v", snap.Events[0].ReplyFailure)
+		}
 	}
 }
 func TestSymlinkAndWriteFailure(t *testing.T) {

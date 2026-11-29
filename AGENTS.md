@@ -82,3 +82,16 @@ poster generation prompt and update the canonical docs/image.png, never a siblin
 
 Do not latch HTTP outcome uncertainty as a terminal delivery error: reconciliation
 of verified non-acceptance resumes the remaining budget without a generic reset.
+Keep `http_accepted` post-send uncertainty on `halt` until `relay resolve`; only
+verified pre-connect DNS/dial/proxy/TLS failures classify as retryable
+`RELAY_UNREACHABLE`. Separate `scan_retry_limit` (supporting `-1` unlimited
+backoff with matching state-validation bounds) and `delivery_retry_limit` with
+`retry_limit` fallback; retry transient local `BUSY`/`SCAN_TIMEOUT` scans
+without relaxing delivery retries. Decouple relay operational tuning and explicit
+`proxy_url` from `ConsumerDigest` while preserving v0.4.0 in-place migration
+(`legacy_consumer`), historical batch IDs, receipts, single-hard-link lock
+checks (`st.Nlink == 1`), and never-attempted expiry semantics. Unlink stale
+Unix sockets only after `ECONNREFUSED` plus inode re-verification; report the
+first failing path and reason in `UNSAFE_PATH`. Persist sanitized `reply_failure`
+(`phase`, `code`, numeric `upstream_errcode`) without weakening at-most-once
+reply enforcement.

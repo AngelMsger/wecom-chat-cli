@@ -186,18 +186,22 @@ mechanism the worker cannot invoke. Provision this layout:</p>
 <p>The example socket filename remains <code>bridge.sock</code> because it identifies the local
 broker channel, not another public CLI. Every path ancestor must be root/service
 owned and not group/world-writable (except trusted sticky temporary roots for
-tests). Symlinked ancestors and unexpected file hard links are rejected.</p>
+tests). Symlinked ancestors and unexpected file hard links are rejected;
+<code>UNSAFE_PATH</code> reports the first failing path and reason without exposing file
+contents or weakening ancestor checks.</p>
 <p>Review <a href="https://github.com/AngelMsger/wecom-chat-cli/blob/main/deploy/wecom-chat.service">the service unit</a> and
 <a href="https://github.com/AngelMsger/wecom-chat-cli/blob/main/deploy/wecom-chat.tmpfiles.conf">runtime directory configuration</a> before
 installation. They are references, not automatically deployed. Install a reviewed
 binary at <code>/usr/local/bin/wecom-chat-cli</code>, provision the policy and broker-only
 environment, validate, then deliberately start the service. Automatic restart is
 disabled to avoid fighting another bot subscriber after displacement.</p>
-<p>If an unclean exit leaves sockets behind, verify no service is active and preserve
-the ledger before removing only the stale socket entries. The CLI refuses to
-unlink an existing endpoint automatically. Never remove the ledger to clear a
-send failure or full capacity. Keep logs free of raw content and credentials.
-Use encrypted storage and appropriate backup retention for personal data.</p>
+<p>If an unclean exit leaves dead Unix sockets behind, broker startup checks that
+the path is a Unix socket, probes liveness, re-verifies inode identity on
+<code>ECONNREFUSED</code>, and removes only the confirmed inactive socket before rebinding.
+Live sockets and non-socket files are rejected with <code>SOCKET_EXISTS</code> and left
+untouched. Never remove the ledger to clear a send failure or full capacity.
+Keep logs free of raw content and credentials. Use encrypted storage and
+appropriate backup retention for personal data.</p>
 <h2 id="relay-service-boundary">Relay service boundary</h2>
 <p><code>relay run</code> is a separate trusted process with operator-socket read access, a
 private fixed-destination configuration and a sender key from its service environment.

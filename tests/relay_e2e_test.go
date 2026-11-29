@@ -22,6 +22,7 @@ import (
 	"github.com/angelmsger/wecom-chat-cli/internal/relay"
 	"github.com/angelmsger/wecom-chat-cli/internal/state"
 	"github.com/angelmsger/wecom-chat-cli/pkg/aibot"
+	"golang.org/x/sys/unix"
 )
 
 func TestCLIRelayRestartAcceptanceClaimAndAuthority(t *testing.T) {
@@ -214,5 +215,158 @@ func TestCLIRelayRestartAcceptanceClaimAndAuthority(t *testing.T) {
 	}
 	if sender.calls.Load() != 0 {
 		t.Fatal("relay sent a chat reply")
+	}
+}
+
+func TestCLIStaleSocketRecoveryAndPreConnectHTTPAcceptedRetry(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "wc-e2e-res-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	dir, err = filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "cli")
+	build := exec.Command("go", "build", "-o", bin, "./cmd/wecom-chat-cli")
+	build.Dir = ".."
+	if b, err := build.CombinedOutput(); err != nil {
+		t.Fatal(err, string(b))
+	}
+	for _, name := range []string{"broker", "agent", "operator", "relay"} {
+		if err = os.Mkdir(filepath.Join(dir, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	policy := config.Example()
+	policy.BotID = "bot"
+	policy.AllowedUsers = []string{"alice"}
+	policy.StateDir = filepath.Join(dir, "broker")
+	policy.AgentSocket = filepath.Join(dir, "agent", "s")
+	policy.OperatorSocket = filepath.Join(dir, "operator", "s")
+
+	// Pre-plant dead stale sockets on both agent and operator paths to verify
+	// broker startup cleanly unlinks dead sockets without failing SOCKET_EXISTS.
+	for _, sock := range []string{policy.AgentSocket, policy.OperatorSocket} {
+		fd, err := unix.Socket(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := unix.Bind(fd, &unix.SockaddrUnix{Name: sock}); err != nil {
+			_ = unix.Close(fd)
+			t.Fatal(err)
+		}
+		_ = unix.Close(fd)
+	}
+
+	ledger, err := state.Open(policy.StateDir, "support/bot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ledger.Close()
+	b := broker.New(policy, ledger, &sender{}, "synthetic-secret")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- b.Serve(ctx, func(ctx context.Context) error { <-ctx.Done(); return nil }) }()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		conn, err := net.Dial("unix", policy.OperatorSocket)
+		if err == nil {
+			conn.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("broker did not replace stale sockets")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	// Reserve a loopback TCP port and close it so the first http_accepted attempt
+	// fails pre-connect (ECONNREFUSED), then bind an HTTP server on that same port
+	// for the retry attempt.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+
+	unlimited := -1
+	deliv := 3
+	cfg := relay.DefaultConfig()
+	cfg.URL = "http://" + addr + "/webhook"
+	cfg.DeliveryMode = relay.HTTPAccepted
+	cfg.TokenEnv = "TEST_PRECONNECT_TOKEN"
+	cfg.BatchSize = 1
+	cfg.RetryBaseSeconds = 1
+	cfg.ScanRetryLimit = &unlimited
+	cfg.DeliveryRetryLimit = &deliv
+	cfgPath := filepath.Join(dir, "relay", "config.json")
+	statePath := filepath.Join(dir, "relay", "state.json")
+	rawCfg, _ := json.Marshal(cfg)
+	if err := os.WriteFile(cfgPath, rawCfg, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	var f aibot.Frame
+	f.Cmd = "aibot_msg_callback"
+	f.Headers.RequestID = "cb-pre"
+	f.Body = json.RawMessage(`{"msgid":"pre1","aibotid":"bot","chattype":"single","from":{"userid":"alice"},"msgtype":"text","text":{"content":"hello"}}`)
+	if err := b.Ingest(f, "g"); err != nil {
+		t.Fatal(err)
+	}
+
+	run := func(args ...string) (string, string, error) {
+		c := exec.Command(bin, append([]string{"--socket", policy.OperatorSocket, "--bot-id", "bot", "--deployment", "support"}, args...)...)
+		c.Env = append(os.Environ(), "TEST_PRECONNECT_TOKEN=synthetic-key")
+		var out, diag bytes.Buffer
+		c.Stdout = &out
+		c.Stderr = &diag
+		err := c.Run()
+		return out.String(), diag.String(), err
+	}
+
+	// First run hits ECONNREFUSED pre-connect -> must record rejected + RELAY_UNREACHABLE
+	// (NOT RELAY_OUTCOME_UNKNOWN!) and wait for retry.
+	_, diag, err := run("relay", "run", "--config", cfgPath, "--state", statePath, "--replay", "--duration", "500ms", "--allow-writes")
+	if err != nil {
+		t.Fatalf("pre-connect failed run unexpectedly exited non-zero: %v %s", err, diag)
+	}
+	if strings.Contains(diag, "RELAY_OUTCOME_UNKNOWN") || !strings.Contains(diag, "delivery_retry") {
+		t.Fatalf("expected delivery_retry without RELAY_OUTCOME_UNKNOWN, got: %s", diag)
+	}
+	st, exists, err := relay.Read(statePath)
+	if err != nil || !exists || st.Inflight == nil || st.Inflight.Status != "rejected" || st.LastDeliveryError == nil || st.LastDeliveryError.Metadata.NetworkReason != "dial" {
+		t.Fatalf("unexpected pre-connect state: err=%v state=%#v", err, st)
+	}
+
+	// Start the webhook receiver on the previously closed port and resume relay.
+	received := atomic.Int32{}
+	ln2, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received.Add(1)
+		w.WriteHeader(http.StatusOK)
+	})}
+	go func() { _ = srv.Serve(ln2) }()
+	defer srv.Close()
+
+	_, diag, err = run("relay", "run", "--config", cfgPath, "--state", statePath, "--duration", "3s", "--max-batches", "1", "--allow-writes")
+	if err != nil {
+		t.Fatalf("retry run failed: %v %s", err, diag)
+	}
+	if received.Load() != 1 {
+		t.Fatalf("received = %d, want 1", received.Load())
+	}
+	out, diag, err := run("relay", "status", "--state", statePath)
+	if err != nil || !strings.Contains(out, `"accepted_batches": 1`) || !strings.Contains(out, `"scan_state": "current"`) {
+		t.Fatalf("relay status unexpected: err=%v out=%s diag=%s", err, out, diag)
 	}
 }

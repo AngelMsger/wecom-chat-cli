@@ -87,7 +87,7 @@ npm install -g @angelmsger/wecom-chat-cli@0.4.0
 wecom-chat-cli version
 ```
 
-Alternatively, build from source with Go 1.25 or newer; `go.mod` selects the
+Alternatively, build from source with Go 1.26 or newer; `go.mod` selects the
 pinned build toolchain:
 
 ```sh

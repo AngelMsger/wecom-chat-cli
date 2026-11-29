@@ -412,3 +412,77 @@ func TestOutboundGuardAndDisabledPolicy(t *testing.T) {
 		t.Fatal("disabled reply accepted")
 	}
 }
+
+func TestReplyFailureDiagnosticsPersistAndExpose(t *testing.T) {
+	errcode := 85001
+	for _, tc := range []struct {
+		name       string
+		sendErr    error
+		wantStatus string
+		wantPhase  string
+		wantCode   string
+		wantErrNum *int
+	}{
+		{"upstream_rejected", fmt.Errorf("%w: %w", aibot.ErrRejected, &aibot.ReplyError{Phase: aibot.PhaseAck, Code: "UPSTREAM_REJECTED", UpstreamErrcode: &errcode}), "failed", "ws_ack", "UPSTREAM_REJECTED", &errcode},
+		{"pre_send_unavailable", aibot.ErrUnavailable, "failed", "pre_send", "CONNECTION_UNAVAILABLE", nil},
+		{"ack_uncertain", aibot.ErrUncertain, "uncertain", "ws_ack", "REPLY_UNCERTAIN", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, s := setup(t)
+			s.err = tc.sendErr
+			ev := ingest(t, b, "1", "alice", "hello")
+			token := issue(t, b, ev.ID)
+			digest := propose(t, b, token, "A candidate reply")
+			res, err := b.Handle(context.Background(), approve(ev.ID, digest), true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Repeated approval never sends a second time.
+			if _, err := b.Handle(context.Background(), approve(ev.ID, digest), true); err != nil {
+				t.Fatal(err)
+			}
+			if s.calls != 1 {
+				t.Fatalf("calls = %d, want 1", s.calls)
+			}
+
+			// Verify reply.get, approval response, event.get, and reloaded ledger all retain ReplyFailure.
+			checkView := func(v any) {
+				bJSON, _ := json.Marshal(v)
+				var parsed struct {
+					Data struct {
+						ReplyFailure *state.ReplyFailure `json:"reply_failure"`
+					} `json:"data"`
+				}
+				if err := json.Unmarshal(bJSON, &parsed); err != nil {
+					t.Fatal(err)
+				}
+				got := parsed.Data.ReplyFailure
+				if got == nil || got.Phase != tc.wantPhase || got.Code != tc.wantCode {
+					t.Fatalf("reply_failure = %#v, want phase=%s code=%s", got, tc.wantPhase, tc.wantCode)
+				}
+				if tc.wantErrNum != nil && (got.UpstreamErrcode == nil || *got.UpstreamErrcode != *tc.wantErrNum) {
+					t.Fatalf("upstream_errcode = %v, want %d", got.UpstreamErrcode, *tc.wantErrNum)
+				}
+			}
+			checkView(res)
+			evView, err := b.Handle(context.Background(), Request{Op: "event.get", BotID: "bot", Deployment: "support", EventID: ev.ID}, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkView(evView)
+
+			// Reload store from disk to verify persistence across broker restart.
+			stateDir := b.Policy.StateDir
+			b.Store.Close()
+			reloaded, err := state.Open(stateDir, "support/bot")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reloaded.Close()
+			gotEv := reloaded.View().Events[0]
+			if gotEv.ReplyStatus != tc.wantStatus || gotEv.ReplyFailure == nil || gotEv.ReplyFailure.Code != tc.wantCode {
+				t.Fatalf("reloaded event = %#v", gotEv)
+			}
+		})
+	}
+}
