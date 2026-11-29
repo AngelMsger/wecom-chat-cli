@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [0.5.1] - 2026-11-29
+
+- Pin agent-cli-kit v0.9.1. A standalone checkout can locate the shared CLI contract in the pinned module and the workspace rules in a sibling hub.
+
 ## [0.5.0] - 2026-11-29
 
 - Serialize concurrent connection and relay diagnostics. Validate saved profile and context conflicts before updating setup files.

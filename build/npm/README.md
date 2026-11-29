@@ -9,12 +9,12 @@ The runtime launcher never downloads code implicitly.
 Install the released package in a trusted setup session:
 
 ```sh
-npm install -g @angelmsger/wecom-chat-cli@0.5.0
+npm install -g @angelmsger/wecom-chat-cli@0.5.1
 wecom-chat-cli auth guide
 wecom-chat-cli config example
 ```
 
-Version 0.5.0 adds offline operator setup, named contexts and connection-aware relay monitoring.
+Version 0.5.1 includes the shared CLI contract in the pinned source dependency.
 A Grok HTTP acceptance is not processing completion; the trusted host still owns
 single-event task provisioning and independent reply review.
 

@@ -5,7 +5,7 @@ go 1.26.0
 toolchain go1.27.4
 
 require (
-	github.com/angelmsger/agent-cli-kit v0.9.0
+	github.com/angelmsger/agent-cli-kit v0.9.1
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/spf13/cobra v1.10.2
 	github.com/yuin/goldmark v1.7.17
