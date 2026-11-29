@@ -15,9 +15,12 @@ import (
 )
 
 type relayApp struct {
-	socket, bot, deployment *string
-	writes, dry             *bool
-	emit                    func(*cobra.Command, any) error
+	socket, bot, deployment, format *string
+	writes, dry                     *bool
+	emit                            func(*cobra.Command, any) error
+	monitor                         relayMonitorDeps
+	resolveScopeRequired            func(*cobra.Command) (string, string, string, error)
+	resolveScopeOptional            func(*cobra.Command) (string, string, string, error)
 }
 
 func (s *relayApp) guard(op string) error {
@@ -27,28 +30,34 @@ func (s *relayApp) guard(op string) error {
 	return nil
 }
 func (s *relayApp) commands() *cobra.Command {
-	g := &cobra.Command{Use: "relay", Short: "Deliver pending references and track acceptance separately from processing"}
-	g.AddCommand(s.runCommand(), s.relayStatusCommand(), s.relayResolveCommand(), s.relayClaimCommand(), s.relayConsumeCommand())
+	g := &cobra.Command{Use: "relay", Short: "Deliver pending references, monitor listener health, and track acceptance separately from processing"}
+	g.AddCommand(s.runCommand(), s.relayStatusCommand(), s.relayCheckCommand(), s.relayNotifyCommand(), s.relayResolveCommand(), s.relayClaimCommand(), s.relayConsumeCommand())
 	return g
 }
 func (s *relayApp) runCommand() *cobra.Command {
 	var configPath, statePath string
 	var duration, interval time.Duration
 	var maxBatches int
-	var replay, retryFailed bool
-	cmd := &cobra.Command{Use: "run", Short: "Trusted service: deliver nonempty metadata batches without a model", Long: "Collect pending references over the operator socket into a durable private queue.\nEmpty scans send nothing. explicit_ack requires an exact batch acknowledgment;\nhttp_accepted accepts only HTTP 200, never processing completion. Unknown outcomes\nstop until relay resolve. No grants, reply approvals or message bodies are sent.\nThe receiver must use a trusted supervisor to issue one grant per live event.", Args: cobra.NoArgs}
+	var replay, retryFailed, retryScan bool
+	cmd := &cobra.Command{Use: "run", Short: "Trusted service: deliver nonempty metadata batches without a model", Long: "Collect pending references over the operator socket into a durable private queue.\nEmpty scans send nothing. explicit_ack requires an exact batch acknowledgment;\nhttp_accepted accepts only HTTP 200, never processing completion. Pre-connect\ndial/DNS/TLS failures are retryable within delivery_retry_limit; post-send\nunknown outcomes stop until relay resolve. scan_retry_limit (-1 for unlimited\nsteady-state backoff) and delivery_retry_limit override retry_limit independently.\nNo grants, reply approvals or message bodies are sent.\nThe receiver must use a trusted supervisor to issue one grant per live event.", Args: cobra.NoArgs}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		if duration < time.Second || duration > 24*time.Hour || interval < time.Second || interval > time.Minute || maxBatches < 1 || maxBatches > 100000 || statePath == "" || !filepath.IsAbs(*s.socket) || filepath.Clean(*s.socket) != *s.socket || !config.ID(*s.bot) || !config.ID(*s.deployment) {
-			return e.New(e.CategoryUsage, "RELAY_LIMITS", "Supply a private --state, absolute operator --socket, --bot-id, --deployment, duration 1s..24h, interval 1s..1m and max-batches 1..100000.")
+		sock, botID, dep := *s.socket, *s.bot, *s.deployment
+		if s.resolveScopeRequired != nil {
+			var err error
+			sock, botID, dep, err = s.resolveScopeRequired(cmd)
+			if err != nil {
+				return err
+			}
+		}
+		if duration < 0 || interval < time.Second || interval > time.Minute || maxBatches < 0 || maxBatches > 100000 || (retryFailed && retryScan) || statePath == "" || !filepath.IsAbs(sock) || filepath.Clean(sock) != sock || !config.ID(botID) || !config.ID(dep) {
+			return e.New(e.CategoryUsage, "RELAY_LIMITS", "Supply a private --state, absolute operator --socket, --bot-id, --deployment (or a named context), non-negative duration (0 for continuous), interval 1s..1m and max-batches 0..100000. --retry-failed and --retry-scan are mutually exclusive.")
 		}
 		cfg, err := relay.LoadConfig(configPath)
 		if err != nil {
 			return err
 		}
-		consumer := relay.Digest(struct {
-			Socket, Bot, Deployment string
-			Config                  relay.Config
-		}{*s.socket, *s.bot, *s.deployment, cfg})
+		consumer := cfg.ConsumerDigest(sock, botID, dep)
+		legacyConsumer := cfg.LegacyConsumerDigest(sock, botID, dep)
 		var store *relay.Store
 		if !*s.dry {
 			if err = s.guard("relay run"); err != nil {
@@ -64,8 +73,22 @@ func (s *relayApp) runCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		if exists && (st.Consumer != consumer || replay) {
-			return e.New(e.CategoryConflict, "RELAY_BINDING_CHANGED", "Resume with the original socket, bot, deployment and configuration without --replay; preserve queued work.")
+		consumerOK := st.Consumer == consumer || st.Consumer == legacyConsumer
+		if exists && (!consumerOK || replay) {
+			return e.New(e.CategoryConflict, "RELAY_BINDING_CHANGED", "Resume with the original socket, bot, deployment, destination and delivery mode without --replay; preserve queued work.")
+		}
+		// Migrate v0.4.0 full-config consumers to the tuning-independent digest,
+		// preserving LegacyConsumer when historical batches or receipts depend on it.
+		upgradedConsumer := false
+		if exists && st.Consumer == legacyConsumer && st.Consumer != consumer && !*s.dry {
+			if st.Inflight != nil || len(st.Receipts) > 0 {
+				st.LegacyConsumer = st.Consumer
+			}
+			st.Consumer = consumer
+			upgradedConsumer = true
+		}
+		if retryScan && !exists {
+			return e.New(e.CategoryNotFound, "RELAY_STATE_MISSING", "A scan repair requires the original sender state.")
 		}
 		if !exists {
 			st = relay.State{Version: 1, Consumer: consumer, Replay: replay}
@@ -74,36 +97,43 @@ func (s *relayApp) runCommand() *cobra.Command {
 			}
 		}
 		if *s.dry {
-			return s.emit(cmd, map[string]any{"dry_run": true, "queued_events": st.Depth(), "delivery_mode": cfg.Mode(), "batch_size": cfg.BatchSize, "batch_window_seconds": cfg.BatchWindowSeconds, "content": "metadata_only", "durable": true, "replay": st.Replay})
+			return s.emit(cmd, map[string]any{"dry_run": true, "queued_events": st.Depth(), "delivery_mode": cfg.Mode(), "batch_size": cfg.BatchSize, "batch_window_seconds": cfg.BatchWindowSeconds, "retry_limit": cfg.RetryLimit, "scan_retry_limit": cfg.ScanRetries(), "delivery_retry_limit": cfg.DeliveryRetries(), "duration": duration.String(), "content": "metadata_only", "durable": true, "replay": st.Replay})
 		}
 		hook, err := relay.NewWebhook(cfg)
 		if err != nil {
 			return err
 		}
-		if !exists {
+		if !exists || (st.Binding == "" && st.StartedAt == 0) || upgradedConsumer {
+			if st.StartedAt == 0 {
+				st.StartedAt = time.Now().UnixMilli()
+			}
 			if err = store.Save(st); err != nil {
 				return err
 			}
 		}
-		if retryFailed {
+		if (retryFailed || retryScan) && exists {
 			if st.Inflight != nil && (st.Inflight.Status == "sending" || st.Inflight.Status == "unknown") {
 				return relay.UnknownOutcome()
 			}
-			st.ScanFailures, st.NextScan = 0, 0
-			if st.Inflight != nil {
+			st.ResetScan()
+			if retryFailed && st.Inflight != nil {
 				st.Inflight.ResetRetry()
 			}
 			if err = store.Save(st); err != nil {
 				return err
 			}
 		}
-		ctx, cancel := context.WithTimeout(cmd.Context(), duration)
-		defer cancel()
-		scan := broker.Request{Op: "event.watch", BotID: *s.bot, Deployment: *s.deployment, Limit: 100}
+		ctx := cmd.Context()
+		var cancel context.CancelFunc
+		if duration > 0 {
+			ctx, cancel = context.WithTimeout(ctx, duration)
+			defer cancel()
+		}
+		scan := broker.Request{Op: "event.watch", BotID: botID, Deployment: dep, Limit: 100}
 		fetch := func(ctx context.Context, q broker.Request) (broker.Page, error) {
 			child, stop := context.WithTimeout(ctx, 30*time.Second)
 			defer stop()
-			raw, err := broker.Call(child, *s.socket, q)
+			raw, err := broker.Call(child, sock, q)
 			if err != nil {
 				return broker.Page{}, err
 			}
@@ -123,10 +153,11 @@ func (s *relayApp) runCommand() *cobra.Command {
 	f := cmd.Flags()
 	f.StringVar(&configPath, "config", "", "Private fixed-destination relay JSON (required)")
 	f.StringVar(&statePath, "state", "", "Durable JSON queue in an existing private service-owned directory (required)")
-	f.DurationVar(&duration, "duration", 5*time.Minute, "Maximum service session duration, up to 24h; resume the same state")
+	f.DurationVar(&duration, "duration", 0, "Optional maximum service session duration (0 runs continuously until interrupted)")
 	f.DurationVar(&interval, "interval", time.Second, "Minimum local broker scan interval, 1s..1m")
-	f.IntVar(&maxBatches, "max-batches", 1000, "Maximum acknowledged or HTTP-accepted batches in this session")
+	f.IntVar(&maxBatches, "max-batches", 0, "Optional maximum acknowledged or HTTP-accepted batches in this session (0 for unlimited)")
 	f.BoolVar(&replay, "replay", false, "Replay retained pending work only when creating new state; default starts quietly now")
+	f.BoolVar(&retryScan, "retry-scan", false, "Resume a repaired scan with a fresh scan allowance while preserving delivery attempts")
 	f.BoolVar(&retryFailed, "retry-failed", false, "Explicitly reset retry budgets after repair; never replays an unknown outcome")
 	return cmd
 }
@@ -135,14 +166,21 @@ func validateRelayPage(p broker.Page, st relay.State, scan broker.Request) error
 }
 
 func pumpRelay(ctx context.Context, cfg relay.Config, scan broker.Request, st relay.State, interval time.Duration, maxBatches int, fetch func(context.Context, broker.Request) (broker.Page, error), send func(context.Context, relay.Batch) error, save func(relay.State) error, notice func(string, relay.State, string)) error {
+	st.QueueLimit = cfg.QueueLimit
 	initialAcks := st.AckedBatches + st.AcceptedBatches
 	started := false
 	// Always validate the live ledger/policy before dispatching saved work.
 	validated := false
 	nextScan := time.Now()
 	fail := func(err error) error { notice("failed", st, e.Safe(err).Code); return err }
-	exhausted := func() error {
-		return e.New(e.CategoryConflict, "RELAY_RETRIES_EXHAUSTED", "The persisted relay retry budget is exhausted. Repair the service, then explicitly use --retry-failed with the same state and configuration.")
+	exhausted := func(phase string) error {
+		record := st.LastScanError
+		repair := "--retry-scan"
+		if phase == "delivery" {
+			record = st.LastDeliveryError
+			repair = "--retry-failed"
+		}
+		return e.New(e.CategoryConflict, "RELAY_RETRIES_EXHAUSTED", "The persisted relay retry budget is exhausted. Repair the service, then explicitly use "+repair+" with the same state and configuration.").WithDetails(map[string]any{"phase": phase, "last_error": record})
 	}
 	if cfg.Mode() == relay.HTTPAccepted && st.Inflight != nil {
 		if st.Inflight.Status == "sending" {
@@ -163,15 +201,40 @@ func pumpRelay(ctx context.Context, cfg relay.Config, scan broker.Request, st re
 			notice("stopped", st, "")
 			return nil
 		}
-		if st.ScanFailures > cfg.RetryLimit || (st.Inflight != nil && st.Inflight.Attempts > cfg.RetryLimit) {
-			return fail(exhausted())
+		if !cfg.UnlimitedScanRetries() && st.ScanFailures > cfg.ScanRetries() {
+			return fail(exhausted("scan"))
+		}
+		if st.Inflight != nil && st.Inflight.Attempts > cfg.DeliveryRetries() {
+			return fail(exhausted("delivery"))
+		}
+		if st.ScanBlocked != "" {
+			return fail(e.New(st.ScanBlocked, st.LastScanError.Code, "The saved scan is blocked. Repair the cause and use --retry-scan.").WithDetails(st.LastScanError))
+		}
+		if st.RetryStarted {
+			// A crashed process may already have made its reserved scan read.
+			st.RetryStarted = false
+			if !cfg.UnlimitedScanRetries() || st.ScanFailures < relay.MaxUnlimitedScanFailures {
+				st.ScanFailures++
+			}
+			st.NextScan = time.Now().Add(relay.ScanRetryDelay(cfg, st.ScanFailures, interval, nil)).UnixMilli()
+			if err := save(st); err != nil {
+				return fail(err)
+			}
+			continue
 		}
 		now := time.Now()
 		scanDue := maxTime(nextScan, time.UnixMilli(st.NextScan))
 		if (!validated || st.Depth() < cfg.QueueLimit) && !now.Before(scanDue) {
 			scan.Cursor, scan.Replay = st.Cursor, st.Replay
 			scan.Limit = max(1, min(100, cfg.QueueLimit-st.Depth()))
+			if st.ScanFailures > 0 {
+				st.RetryStarted = true
+				if err := save(st); err != nil {
+					return fail(err)
+				}
+			}
 			p, err := fetch(ctx, scan)
+			st.RetryStarted = false
 			if err == nil {
 				err = validateRelayPage(p, st, scan)
 			}
@@ -180,19 +243,19 @@ func pumpRelay(ctx context.Context, cfg relay.Config, scan broker.Request, st re
 					notice("stopped", st, "")
 					return nil
 				}
-				if !relay.Retryable(err) {
-					return fail(err)
-				}
-				st.ScanFailures++
-				st.NextScan = time.Now().Add(max(interval, relay.RetryDelay(cfg, st.ScanFailures))).UnixMilli()
+				retry := st.RecordScanFailure(err, cfg, interval, time.Now())
 				if saveErr := save(st); saveErr != nil {
 					return fail(saveErr)
 				}
-				if st.ScanFailures > cfg.RetryLimit {
-					return fail(exhausted())
+				if !retry {
+					return fail(err)
+				}
+				if !cfg.UnlimitedScanRetries() && st.ScanFailures > cfg.ScanRetries() {
+					return fail(exhausted("scan"))
 				}
 				notice("scan_retry", st, e.Safe(err).Code)
 			} else {
+				st.ResetScan()
 				// When the queue is full, validate without consuming the returned page.
 				if st.Depth() < cfg.QueueLimit {
 					if err = st.Collect(p, cfg, time.Now()); err != nil {
@@ -203,6 +266,10 @@ func pumpRelay(ctx context.Context, cfg relay.Config, scan broker.Request, st re
 					}
 				} else {
 					st.ScanFailures, st.NextScan = 0, 0
+					st.LastScan = time.Now().UnixMilli()
+					if err = save(st); err != nil {
+						return fail(err)
+					}
 				}
 				validated = true
 				scan.Replay = false
@@ -233,6 +300,7 @@ func pumpRelay(ctx context.Context, cfg relay.Config, scan broker.Request, st re
 				}
 				st.Inflight.Attempted = true
 				st.Inflight.Attempts++
+				st.Inflight.TimeoutSeconds = cfg.TimeoutSeconds
 				if cfg.Mode() == relay.HTTPAccepted {
 					st.Inflight.Status, st.Inflight.LastAttempt, st.Inflight.HTTPStatus = "sending", time.Now().UnixMilli(), 0
 				}
@@ -256,18 +324,19 @@ func pumpRelay(ctx context.Context, cfg relay.Config, scan broker.Request, st re
 						return fail(err)
 					}
 					notice(reason, st, "")
-					if st.AckedBatches+st.AcceptedBatches-initialAcks >= int64(maxBatches) {
+					if maxBatches > 0 && st.AckedBatches+st.AcceptedBatches-initialAcks >= int64(maxBatches) {
 						notice("max_batches", st, "")
 						return nil
 					}
 					continue
 				}
+				st.LastDeliveryError = relay.NewErrorRecord(err, "delivery", st.Inflight.Attempts, cfg.DeliveryRetries(), time.Now())
 				if !relay.Retryable(err) && e.Safe(err).Code != "RELAY_OUTCOME_UNKNOWN" {
 					st.Inflight.Failure = e.Safe(err).Code
 				}
 				if cfg.Mode() == relay.HTTPAccepted {
 					st.Inflight.Status = "unknown"
-					if x := e.Safe(err); x.Code == "RELAY_REJECTED" || x.Code == "RELAY_REDIRECT" {
+					if x := e.Safe(err); x.Code == "RELAY_REJECTED" || x.Code == "RELAY_REDIRECT" || x.Code == "RELAY_UNREACHABLE" {
 						st.Inflight.Status, st.Inflight.HTTPStatus = "rejected", x.HTTPStatus
 					}
 				}
@@ -285,8 +354,8 @@ func pumpRelay(ctx context.Context, cfg relay.Config, scan broker.Request, st re
 				if !relay.Retryable(err) {
 					return fail(err)
 				}
-				if st.Inflight.Attempts > cfg.RetryLimit {
-					return fail(exhausted())
+				if st.Inflight.Attempts > cfg.DeliveryRetries() {
+					return fail(exhausted("delivery"))
 				}
 				notice("delivery_retry", st, e.Safe(err).Code)
 			}
@@ -324,7 +393,30 @@ func minTime(a, b time.Time) time.Time {
 
 func relayStatus(st relay.State) map[string]any {
 	v := map[string]any{"identity": st.Identity, "coverage": st.Coverage, "collected_sequence": st.After, "collected_events": st.Collected, "filtered_events": st.Filtered, "queued_events": st.Depth(), "acknowledged_events": st.Acknowledged, "acknowledged_batches": st.AckedBatches, "last_scan_at": st.LastScan, "last_ack_at": st.LastAck, "scan_failures": st.ScanFailures, "next_scan_at": st.NextScan}
+	v["scan_state"] = st.ScanState()
+	if st.StartedAt > 0 {
+		v["started_at"] = st.StartedAt
+	}
+	if st.QueueLimit > 0 {
+		v["queue_limit"] = st.QueueLimit
+	}
+	if st.FirstFailure > 0 {
+		v["first_scan_failure_at"] = st.FirstFailure
+	}
+	if len(st.ScanHistory) > 0 {
+		v["scan_history"] = st.ScanHistory
+	}
 	v["initialized"] = st.Binding != ""
+	if st.LastScanError != nil {
+		v["last_scan_error"] = st.LastScanError
+	}
+	if st.LastDeliveryError != nil {
+		v["last_delivery_error"] = st.LastDeliveryError
+	}
+	v["oldest_queued_at"] = st.OldestQueuedAt()
+	if expMs, _ := st.EarliestExpiry(); expMs > 0 {
+		v["earliest_reply_expires_at"] = expMs
+	}
 	v["expired_events"] = st.Expired
 	v["checkpoint_stage"] = "collected"
 	v["delivery_mode"] = relay.ExplicitAck
@@ -338,6 +430,7 @@ func relayStatus(st relay.State) map[string]any {
 		v["last_receipt"] = map[string]any{"batch_id": r.ID, "status": r.Status, "events": r.Events, "accepted_at": r.AcceptedAt}
 	}
 	if st.Inflight != nil {
+		v["last_attempt_at"] = st.Inflight.LastAttempt
 		v["inflight_id"], v["delivery_attempts"], v["next_attempt_at"] = st.Inflight.Batch.ID, st.Inflight.Attempts, st.Inflight.NextAttempt
 		v["delivery_status"], v["http_status"] = st.Inflight.Status, st.Inflight.HTTPStatus
 		v["terminal_error"] = st.Inflight.Failure
@@ -347,7 +440,7 @@ func relayStatus(st relay.State) map[string]any {
 
 func (s *relayApp) relayStatusCommand() *cobra.Command {
 	var path, consumerPath, id string
-	cmd := &cobra.Command{Use: "status", Short: "Read local delivery counts and timestamps; this does not probe process liveness", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	cmd := &cobra.Command{Use: "status", Short: "Read local delivery counts, timestamps and failure causes; this does not probe process liveness", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		if (path == "") == (consumerPath == "") {
 			return e.New(e.CategoryUsage, "RELAY_STATUS", "Choose --state for sender delivery or --consumer-state for supervisor processing.")
 		}

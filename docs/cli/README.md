@@ -12,32 +12,36 @@ Usage:
   wecom-chat-cli [command]
 
 Available Commands:
-  auth        Read credential provisioning guidance
+  auth        Read credential provisioning guidance and manage saved operator secrets
   broker      Run the credential-holding operator service
-  config      Inspect operator policy
+  config      Inspect operator policy and manage named client contexts
+  connect     Offline operator setup: validate and save profile, broker policy, optional relay config, and named context
   event       Operator-only event discovery and monitoring
   memory      Manage scoped sender risk records
-  relay       Deliver pending references and track acceptance separately from processing
+  relay       Deliver pending references, monitor listener health, and track acceptance separately from processing
   reply       Propose immutable replies and independently review sends
+  serve       Orchestrate the configured Chat broker and optional durable metadata relay
   session     Operator-controlled conversation fences
   status      Inspect broker connectivity and scope
   task        Issue or consume single-event worker grants
   version     Show the local CLI version
 
 Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 
 Use "wecom-chat-cli [command] --help" for more information about a command.
 ```
 
 ## wecom-chat-cli auth
 
-Read credential provisioning guidance
+Read credential provisioning guidance and manage saved operator secrets
 
 ```text
 Usage:
@@ -46,14 +50,17 @@ Usage:
 
 Available Commands:
   guide       Explain broker-only smart-bot credentials
+  logout      Remove a saved Bot Secret from the user credential store
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 
 Use "wecom-chat-cli auth [command] --help" for more information about a command.
 ```
@@ -67,12 +74,33 @@ Usage:
   wecom-chat-cli auth guide [flags]
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
+```
+
+## wecom-chat-cli auth logout
+
+Remove a saved Bot Secret from the user credential store
+
+```text
+Usage:
+  wecom-chat-cli auth logout [flags]
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli broker
@@ -88,12 +116,14 @@ Available Commands:
   serve       Maintain the smart-bot connection and scoped worker/operator sockets
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 
 Use "wecom-chat-cli broker [command] --help" for more information about a command.
 ```
@@ -110,17 +140,19 @@ Flags:
       --policy string   Absolute policy JSON path
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli config
 
-Inspect operator policy
+Inspect operator policy and manage named client contexts
 
 ```text
 Usage:
@@ -128,18 +160,47 @@ Usage:
   wecom-chat-cli config [command]
 
 Available Commands:
-  example     Print a deny-by-default operator policy
-  validate    Validate a protected operator policy offline
+  delete-context delete-context in the local client context file
+  example        Print a deny-by-default operator policy
+  get-contexts   List named Chat client contexts
+  path           Show the local client context configuration path
+  set-context    Save an offline named client context without credentials or broker policy changes
+  use-context    use-context in the local client context file
+  validate       Validate a protected operator policy offline
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 
 Use "wecom-chat-cli config [command] --help" for more information about a command.
+```
+
+## wecom-chat-cli config delete-context
+
+delete-context in the local client context file
+
+```text
+Usage:
+  wecom-chat-cli config delete-context NAME [flags]
+
+Flags:
+      --yes   Confirm deleting this saved context entry only
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli config example
@@ -151,12 +212,97 @@ Usage:
   wecom-chat-cli config example [flags]
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
+```
+
+## wecom-chat-cli config get-contexts
+
+List named Chat client contexts
+
+```text
+Usage:
+  wecom-chat-cli config get-contexts [flags]
+
+Aliases:
+  get-contexts, contexts
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
+```
+
+## wecom-chat-cli config path
+
+Show the local client context configuration path
+
+```text
+Usage:
+  wecom-chat-cli config path [flags]
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
+```
+
+## wecom-chat-cli config set-context
+
+Save an offline named client context without credentials or broker policy changes
+
+```text
+Usage:
+  wecom-chat-cli config set-context NAME [flags]
+
+Flags:
+      --activate            Make this context current
+      --bot-id string       Expected broker bot ID
+      --deployment string   Expected broker deployment name
+      --overwrite           Replace conflicting saved context coordinates
+      --socket string       Canonical worker or operator Unix socket path (<=100 bytes)
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
+```
+
+## wecom-chat-cli config use-context
+
+use-context in the local client context file
+
+```text
+Usage:
+  wecom-chat-cli config use-context NAME [flags]
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli config validate
@@ -171,12 +317,50 @@ Flags:
       --policy string   Absolute policy JSON path
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
+```
+
+## wecom-chat-cli connect
+
+Offline operator setup: validate and save profile, broker policy, optional relay config, and named context
+
+```text
+Usage:
+  wecom-chat-cli connect [flags]
+
+Examples:
+  wecom-chat-cli connect --bot-id BOT_ID --deployment support --allow-user alice
+  wecom-chat-cli connect --bot-id BOT_ID --deployment support --allow-user alice --webhook-url https://... --webhook-token-env GROK_ROUTINE_SENDER_KEY
+
+Flags:
+      --allow-group stringArray    Allowlisted WeCom group chat ID (repeat for multiple)
+      --allow-user stringArray     Allowlisted WeCom user ID (repeat for multiple)
+      --context string             Named client context to create/update (defaults to normalized deployment)
+      --data-dir string            Optional private data directory override for state and sockets
+      --delivery-mode string       Optional relay contract: http_accepted (default when webhook-url set) or explicit_ack
+      --no-save-secret             Do not read or store WECOM_CHAT_BOT_SECRET in the credential store
+      --overwrite                  Replace an existing standalone configuration or conflicting profile or context coordinates
+      --proxy string               Optional explicit relay webhook proxy URL (http/https/socks5/socks5h)
+      --reply-mode string          Reply policy: disabled, review (default), or template (default "review")
+      --webhook-token-env string   Environment variable name holding the webhook Bearer token
+      --webhook-url string         Optional fixed relay destination URL (HTTPS or loopback HTTP)
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli event
@@ -194,12 +378,14 @@ Available Commands:
   watch       Stream new pending event references; explicit replay or cursor resumes history
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 
 Use "wecom-chat-cli event [command] --help" for more information about a command.
 ```
@@ -216,12 +402,14 @@ Flags:
       --event string   Event ID from list/watch or a reply result
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli event list
@@ -238,12 +426,14 @@ Flags:
       --limit int            Maximum events, 1..100 (default 50)
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli event watch
@@ -261,12 +451,14 @@ Flags:
       --replay              Explicitly replay retained live, unassigned events instead of starting now
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli memory
@@ -284,12 +476,14 @@ Available Commands:
   set         Operator-only block, quarantine, watch or clear for an allowlisted user
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 
 Use "wecom-chat-cli memory [command] --help" for more information about a command.
 ```
@@ -303,12 +497,14 @@ Usage:
   wecom-chat-cli memory list [flags]
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli memory report
@@ -323,12 +519,14 @@ Flags:
       --reason string   prompt_injection, secret_request, destructive_request, abuse, other
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli memory set
@@ -346,17 +544,19 @@ Flags:
       --yes             Confirm the selected user's policy change
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli relay
 
-Deliver pending references and track acceptance separately from processing
+Deliver pending references, monitor listener health, and track acceptance separately from processing
 
 ```text
 Usage:
@@ -364,21 +564,67 @@ Usage:
   wecom-chat-cli relay [command]
 
 Available Commands:
+  check       Check one expected systemd relay listener and queue edge-triggered alert events
   claim       Atomically claim a webhook batch in supervisor-owned state before processing
   consume     Record a claimed batch as processed or failed; never send chat replies
+  notify      Drain queued listener alert and recovery events in FIFO order
   resolve     Reconcile an unknown HTTP acceptance using verified host evidence
   run         Trusted service: deliver nonempty metadata batches without a model
-  status      Read local delivery counts and timestamps; this does not probe process liveness
+  status      Read local delivery counts, timestamps and failure causes; this does not probe process liveness
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 
 Use "wecom-chat-cli relay [command] --help" for more information about a command.
+```
+
+## wecom-chat-cli relay check
+
+Check one expected systemd relay listener and queue edge-triggered alert events
+
+```text
+Usage:
+  wecom-chat-cli relay check [flags]
+
+Examples:
+  wecom-chat-cli relay check --single --socket /run/wecom-chat-operator/bridge.sock --bot-id BOT_ID --deployment support
+  wecom-chat-cli relay check --single --allow-writes --alert-state /var/lib/wecom-chat-health-relay/probe-state.json --outbox /var/lib/wecom-chat-health-relay/outbox
+
+Flags:
+      --alert-state string                Private probe-state.json file for edge-triggered incident deduplication and recovery tracking
+      --expiry-lead duration              Warn before earliest queued reply_expires_at (clamped to half TTL for short policies) (default 30s)
+      --freshness-threshold duration      Freshness alert threshold for active listeners (scan_stale, and default for scan_outage) (default 10m0s)
+      --grace duration                    Monitor scheduling grace used for scan cycle floor and delivery stall bound (default 30s)
+      --hard-failure-threshold duration   Optional delay before alerting on hard failures (0 alerts on first observation)
+      --instance string                   Expected relay instance name (alphanumeric, _, -; defaults to 'default' with --single)
+      --interval duration                 Minimum scan interval floor (default 5s)
+      --outage duration                   Optional sustained scan-failure threshold override (0 inherits --freshness-threshold)
+      --outbox string                     Private FIFO directory for immutable edge notification events (requires --alert-state)
+      --paused                            Expect the relay service to be deliberately inactive
+      --queue-age duration                Maximum allowed age of queued events before alerting (default 1m0s)
+      --queue-limit int                   Fallback queue capacity when absent from relay state (default 1000)
+      --scan-timeout duration             Single scan request deadline used for scan cycle floor (default 35s)
+      --single                            Check standalone wecom-chat-relay.service and /var/lib/wecom-chat-relay/state.json
+      --startup duration                  Startup and initial baseline deadline (default 2m0s)
+      --state string                      Optional private relay state.json path override
+      --unit string                       Optional systemd unit name override
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli relay claim
@@ -394,12 +640,14 @@ Flags:
       --consumer-state string   Private supervisor-owned claim file, one per bot/deployment/ledger (required)
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli relay consume
@@ -417,12 +665,43 @@ Flags:
       --result string           processed or failed (required); neither permits automatic replay
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
+```
+
+## wecom-chat-cli relay notify
+
+Drain queued listener alert and recovery events in FIFO order
+
+```text
+Usage:
+  wecom-chat-cli relay notify [-- ARGS...] [flags]
+
+Examples:
+  wecom-chat-cli relay notify --allow-writes --outbox /var/lib/wecom-chat-health-relay/outbox --lock /run/wecom-chat-notify-relay/notify.lock --exec /usr/bin/logger -- --priority daemon.err --tag wecom-chat-alert
+
+Flags:
+      --exec string             Fixed absolute executable invoked once per queued event with JSON on stdin
+      --exec-timeout duration   Per-event execution deadline for --exec (1ms–2m) (default 30s)
+      --lock string             Lock file path outside --outbox (defaults to <parent>/.notify.lock)
+      --max-events int          Maximum queued events to drain in one run (1–1000) (default 100)
+      --outbox string           Private FIFO directory written by relay check --outbox
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli relay resolve
@@ -440,12 +719,14 @@ Flags:
       --state string      Private sender-owned relay state (required)
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli relay run
@@ -458,25 +739,28 @@ Usage:
 
 Flags:
       --config string       Private fixed-destination relay JSON (required)
-      --duration duration   Maximum service session duration, up to 24h; resume the same state (default 5m0s)
+      --duration duration   Optional maximum service session duration (0 runs continuously until interrupted)
       --interval duration   Minimum local broker scan interval, 1s..1m (default 1s)
-      --max-batches int     Maximum acknowledged or HTTP-accepted batches in this session (default 1000)
+      --max-batches int     Optional maximum acknowledged or HTTP-accepted batches in this session (0 for unlimited)
       --replay              Replay retained pending work only when creating new state; default starts quietly now
       --retry-failed        Explicitly reset retry budgets after repair; never replays an unknown outcome
+      --retry-scan          Resume a repaired scan with a fresh scan allowance while preserving delivery attempts
       --state string        Durable JSON queue in an existing private service-owned directory (required)
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli relay status
 
-Read local delivery counts and timestamps; this does not probe process liveness
+Read local delivery counts, timestamps and failure causes; this does not probe process liveness
 
 ```text
 Usage:
@@ -488,12 +772,14 @@ Flags:
       --state string            Private sender-owned relay state
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli reply
@@ -512,12 +798,14 @@ Available Commands:
   reject      Operator: reject the exact immutable proposal digest
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 
 Use "wecom-chat-cli reply [command] --help" for more information about a command.
 ```
@@ -536,12 +824,14 @@ Flags:
       --yes             Confirm the reviewed proposal action
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli reply get
@@ -556,12 +846,14 @@ Flags:
       --event string   Event ID with a proposal
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli reply propose
@@ -576,12 +868,14 @@ Flags:
       --template string   Policy-approved literal template ID; only in template mode
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli reply reject
@@ -598,12 +892,44 @@ Flags:
       --yes             Confirm the reviewed proposal action
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
+```
+
+## wecom-chat-cli serve
+
+Orchestrate the configured Chat broker and optional durable metadata relay
+
+```text
+Usage:
+  wecom-chat-cli serve [flags]
+
+Examples:
+  wecom-chat-cli serve --dry-run
+  wecom-chat-cli serve
+  wecom-chat-cli status
+
+Flags:
+      --interval duration   Relay watch poll interval when webhook delivery is enabled (1s..1m) (default 5s)
+      --no-relay            Run only the broker even when webhook delivery is configured in profile.yaml
+      --retry-failed        Reset a verified terminal relay delivery failure (never clears unknown outcomes)
+      --retry-scan          Reset a blocked relay scan state without changing delivery attempts
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli session
@@ -619,12 +945,14 @@ Available Commands:
   reset       Advance the session epoch and invalidate all previous tasks
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 
 Use "wecom-chat-cli session [command] --help" for more information about a command.
 ```
@@ -643,12 +971,14 @@ Flags:
       --yes                  Confirm the conversation reset
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli status
@@ -660,12 +990,14 @@ Usage:
   wecom-chat-cli status [flags]
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli task
@@ -683,12 +1015,14 @@ Available Commands:
   revoke      Operator: revoke a task grant and prevent pending sends
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 
 Use "wecom-chat-cli task [command] --help" for more information about a command.
 ```
@@ -702,12 +1036,14 @@ Usage:
   wecom-chat-cli task get [flags]
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli task issue
@@ -722,12 +1058,14 @@ Flags:
       --event string   Admitted event ID from event list/watch
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli task revoke
@@ -743,12 +1081,14 @@ Flags:
       --yes            Confirm revocation
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```
 
 ## wecom-chat-cli version
@@ -760,10 +1100,12 @@ Usage:
   wecom-chat-cli version [flags]
 
 Global Flags:
-      --allow-writes        Permit this invocation's mutation; grants no server authority
-      --bot-id string       Expected bot ID from the operator
-      --deployment string   Expected deployment name from the operator
-      --dry-run             Validate a write without state changes or remote sends
-      --format string       Output: json or ndjson (trust fields cannot be removed) (default "json")
-      --socket string       Absolute worker or trusted operator Unix socket path
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
 ```

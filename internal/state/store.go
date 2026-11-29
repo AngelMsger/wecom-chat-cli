@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sync"
 	"time"
@@ -18,28 +20,37 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+type ReplyFailure struct {
+	Phase           string `json:"phase"`
+	Code            string `json:"code"`
+	UpstreamErrcode *int   `json:"upstream_errcode,omitempty"`
+}
+
+var failureCodePattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
+
 type Event struct {
-	ID           string    `json:"id"`
-	Sequence     int64     `json:"sequence"`
-	UserID       string    `json:"user_id"`
-	ChatType     string    `json:"chat_type"`
-	ChatID       string    `json:"chat_id"`
-	Text         string    `json:"text,omitempty"`
-	ContentHash  string    `json:"content_hash"`
-	Received     int64     `json:"received_at"`
-	Expires      int64     `json:"reply_expires_at"`
-	Decision     string    `json:"decision"`
-	Reasons      []string  `json:"reasons"`
-	RequestID    string    `json:"request_id"`
-	Generation   string    `json:"generation"`
-	ReplyStatus  string    `json:"reply_status,omitempty"`
-	ReplyHash    string    `json:"reply_hash,omitempty"`
-	Flagged      bool      `json:"flagged,omitempty"`
-	SessionEpoch int64     `json:"session_epoch,omitempty"`
-	TaskAttempts int       `json:"task_attempts,omitempty"`
-	Task         *Task     `json:"task,omitempty"`
-	Proposal     *Proposal `json:"proposal,omitempty"`
-	Report       *Report   `json:"report,omitempty"`
+	ID           string        `json:"id"`
+	Sequence     int64         `json:"sequence"`
+	UserID       string        `json:"user_id"`
+	ChatType     string        `json:"chat_type"`
+	ChatID       string        `json:"chat_id"`
+	Text         string        `json:"text,omitempty"`
+	ContentHash  string        `json:"content_hash"`
+	Received     int64         `json:"received_at"`
+	Expires      int64         `json:"reply_expires_at"`
+	Decision     string        `json:"decision"`
+	Reasons      []string      `json:"reasons"`
+	RequestID    string        `json:"request_id"`
+	Generation   string        `json:"generation"`
+	ReplyStatus  string        `json:"reply_status,omitempty"`
+	ReplyHash    string        `json:"reply_hash,omitempty"`
+	ReplyFailure *ReplyFailure `json:"reply_failure,omitempty"`
+	Flagged      bool          `json:"flagged,omitempty"`
+	SessionEpoch int64         `json:"session_epoch,omitempty"`
+	TaskAttempts int           `json:"task_attempts,omitempty"`
+	Task         *Task         `json:"task,omitempty"`
+	Proposal     *Proposal     `json:"proposal,omitempty"`
+	Report       *Report       `json:"report,omitempty"`
 }
 
 // Token hashes are private ledger data, never part of a public task view.
@@ -165,6 +176,9 @@ func Open(dir, scope string) (*Store, error) {
 		for i := range d.Events {
 			if d.Events[i].ReplyStatus == "sending" {
 				d.Events[i].ReplyStatus = "uncertain"
+				if d.Events[i].ReplyFailure == nil {
+					d.Events[i].ReplyFailure = &ReplyFailure{Phase: "ws_send", Code: "PROCESS_INTERRUPTED"}
+				}
 			}
 		}
 		return nil
@@ -182,6 +196,21 @@ func validHex(s string, n int) bool {
 	_, err := hex.DecodeString(s)
 	return err == nil
 }
+func validReplyFailure(f *ReplyFailure, status string) bool {
+	if f == nil {
+		return true
+	}
+	if status != "failed" && status != "uncertain" {
+		return false
+	}
+	if !slices.Contains([]string{"pre_send", "ws_send", "ws_ack"}, f.Phase) || !failureCodePattern.MatchString(f.Code) {
+		return false
+	}
+	if f.UpstreamErrcode != nil && (*f.UpstreamErrcode == 0 || *f.UpstreamErrcode < math.MinInt32 || *f.UpstreamErrcode > math.MaxInt32) {
+		return false
+	}
+	return true
+}
 func validSnapshot(d Snapshot) bool {
 	if len(d.SessionEpochs) > 10000 {
 		return false
@@ -193,7 +222,7 @@ func validSnapshot(d Snapshot) bool {
 	}
 	ids := map[string]bool{}
 	for _, v := range d.Events {
-		if ids[v.ID] || v.ID == "" || !slices.Contains([]string{"", "sending", "sent", "failed", "uncertain"}, v.ReplyStatus) {
+		if ids[v.ID] || v.ID == "" || !slices.Contains([]string{"", "sending", "sent", "failed", "uncertain"}, v.ReplyStatus) || !validReplyFailure(v.ReplyFailure, v.ReplyStatus) {
 			return false
 		}
 		ids[v.ID] = true

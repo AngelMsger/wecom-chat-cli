@@ -9,8 +9,8 @@ User=wecom-chat
 Group=wecom-chat-agents
 UMask=0077
 EnvironmentFile=/etc/wecom-chat-relay/secrets.env
-ExecStart=/usr/local/bin/wecom-chat-cli --socket /run/wecom-chat-operator/bridge.sock --bot-id BOT_ID --deployment support relay run --config /etc/wecom-chat-relay/relay.json --state /var/lib/wecom-chat-relay/state.json --duration 24h --allow-writes
-# A normal finite session resumes; a terminal failure requires operator repair.
+ExecStart=/usr/local/bin/wecom-chat-cli --socket /run/wecom-chat-operator/bridge.sock --bot-id BOT_ID --deployment support relay run --config /etc/wecom-chat-relay/relay.json --state /var/lib/wecom-chat-relay/state.json --allow-writes
+# Continuous session runs until stopped; a terminal failure requires operator repair.
 Restart=on-success
 RestartSec=5
 NoNewPrivileges=true

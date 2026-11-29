@@ -82,3 +82,31 @@ poster generation prompt and update the canonical docs/image.png, never a siblin
 
 Do not latch HTTP outcome uncertainty as a terminal delivery error: reconciliation
 of verified non-acceptance resumes the remaining budget without a generic reset.
+Keep `http_accepted` post-send uncertainty on `halt` until `relay resolve`; only
+verified pre-connect DNS/dial/proxy/TLS failures classify as retryable
+`RELAY_UNREACHABLE`. Separate `scan_retry_limit` (supporting `-1` unlimited
+backoff with matching state-validation bounds) and `delivery_retry_limit` with
+`retry_limit` fallback; retry transient local `BUSY`/`SCAN_TIMEOUT` scans
+without relaxing delivery retries. Decouple relay operational tuning and explicit
+`proxy_url` from `ConsumerDigest` while preserving v0.4.0 in-place migration
+(`legacy_consumer`), historical batch IDs, receipts, single-hard-link lock
+checks (`st.Nlink == 1`), and never-attempted expiry semantics. Unlink stale
+Unix sockets only after `ECONNREFUSED` plus inode re-verification; report the
+first failing path and reason in `UNSAFE_PATH`. Persist sanitized `reply_failure`
+(`phase`, `code`, numeric `upstream_errcode`) without weakening at-most-once
+reply enforcement.
+
+Check real upstream connectivity through existing operator `status.connected`
+instead of adding fields to `WatchMetadata`. Base queue urgency alerts on the
+earliest `reply_expires_at` (clamped for short policies down to 10s) and use
+edge-triggered FIFO outbox delivery (`relay check` / `relay notify`) without
+exposing `WECOM_CHAT_*` env vars to notification exec handlers. Keep
+`wecom-chat.service` stopped on exit 11 (`CONNECTION_DISPLACED`) while allowing
+bounded crash restarts (`Restart=always`, `RestartPreventExitStatus=3 4 5 6 10 11`).
+Keep `connect` strictly offline by default (no WebSocket subscribe during setup),
+back named client contexts with `agent-cli-kit/config` alongside legacy `config
+example`/`config validate`, keep top-level `status` querying the broker directly,
+and share `broker.lock`, strict `0700`/`0750` directories and dual sockets
+between unified `serve` and `broker serve`.
+
+Preview and validate setup conflicts before writing operator files. Serialize concurrent broker and relay notices to the command writer. A monitor preview must preserve the outbox and must never run its delivery handler.

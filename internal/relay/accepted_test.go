@@ -63,6 +63,23 @@ func TestHTTPAcceptanceContract(t *testing.T) {
 	if err == nil || e.Safe(err).Code != "RELAY_OUTCOME_UNKNOWN" || Retryable(err) || calls.Load() != 1 {
 		t.Fatal(err, calls.Load())
 	}
+
+	// Pre-connect failure (closed loopback port -> ECONNREFUSED) never transmitted
+	// the HTTP request, so http_accepted classifies it as retryable RELAY_UNREACHABLE.
+	closed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	closedURL := closed.URL
+	closed.Close()
+	c.URL = closedURL
+	h, err = NewWebhook(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = h.Send(context.Background(), Batch{ID: "batch"})
+	ce := e.Safe(err)
+	meta := readErrorMetadata(ce.Details)
+	if ce.Code != "RELAY_UNREACHABLE" || !Retryable(err) || meta.NetworkReason != "dial" {
+		t.Fatalf("pre-connect error misclassified: code=%q retryable=%v meta=%#v", ce.Code, Retryable(err), meta)
+	}
 }
 
 func TestWorkerClaimDedupCompletionAndRecovery(t *testing.T) {

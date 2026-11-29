@@ -3,7 +3,7 @@ name: wecom-chat
 description: Use WeCom Chat CLI inside a restricted worker to read one authorized smart-bot task, propose an independently reviewed reply, or report risk without changing user permissions.
 ---
 
-<!-- version: 0.4.0 -->
+<!-- version: 0.5.0 -->
 
 # WeCom Chat
 
@@ -59,8 +59,10 @@ reference is not a task credential. See the host guide for supervisor recovery.
    expiry/revocation, ask the trusted supervisor to inspect the operator record.
 
 Do not call `event list/get/watch`, `task issue/revoke`, `session reset`,
-`reply get/approve/reject` or `memory list/set` from a worker. They require the
-operator interface. Do not ask for elevated permissions to complete a denied task.
+`reply get/approve/reject`, `memory list/set`, `connect`, `serve`,
+`auth logout`, `config`, or `relay` commands from a worker. They require the
+operator interface or host-level provisioning. Do not ask for elevated permissions
+to complete a denied task.
 `reply send` and `memory flag` have been removed; they have no compatibility alias.
 
 The CLI enforces task scope and independent review, but does not certify factual

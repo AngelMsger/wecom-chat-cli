@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -17,7 +18,17 @@ import (
 	"github.com/angelmsger/wecom-chat-cli/internal/securefs"
 	e "github.com/angelmsger/wecom-chat-cli/pkg/errors"
 	"github.com/angelmsger/wecom-chat-cli/pkg/safejson"
+	"golang.org/x/sys/unix"
 )
+
+func isReadOp(op string) bool {
+	switch op {
+	case "status", "event.list", "event.watch", "event.get", "task.get", "reply.get", "memory.list":
+		return true
+	default:
+		return false
+	}
+}
 
 // Handler derives authority from the listener; no body field selects admin.
 func (b *Broker) Handler(admin bool) http.Handler {
@@ -60,6 +71,12 @@ func (b *Broker) Handler(admin bool) http.Handler {
 		defer cancel()
 		out, err := b.Handle(ctx, req, admin)
 		if err != nil {
+			if _, ok := err.(*e.CLIError); !ok && errors.Is(err, context.DeadlineExceeded) && isReadOp(req.Op) {
+				ce := e.New(e.CategoryNetwork, "SCAN_TIMEOUT", "The broker request timed out before completing.")
+				ce.Retryable = true
+				fail(ce)
+				return
+			}
 			fail(err)
 			return
 		}
@@ -70,8 +87,32 @@ func listen(path string, private bool) (net.Listener, error) {
 	if err := securefs.Directory(filepath.Dir(path), private, false); err != nil {
 		return nil, err
 	}
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
-		return nil, e.New(e.CategoryConflict, "SOCKET_EXISTS", "The socket path already exists; the operator must verify no active broker before removing stale sockets.")
+	if info, err := os.Lstat(path); !os.IsNotExist(err) {
+		if err != nil || info.Mode()&os.ModeSocket == 0 {
+			return nil, e.New(e.CategoryConflict, "SOCKET_EXISTS", "A non-socket file already exists at the configured socket path.")
+		}
+		conn, dialErr := net.DialTimeout("unix", path, 500*time.Millisecond)
+		if dialErr == nil {
+			_ = conn.Close()
+			return nil, e.New(e.CategoryConflict, "SOCKET_EXISTS", "An active broker is already listening on this socket.")
+		}
+		if !errors.Is(dialErr, os.ErrNotExist) {
+			if !errors.Is(dialErr, unix.ECONNREFUSED) {
+				return nil, e.New(e.CategoryConflict, "SOCKET_EXISTS", "Could not confirm that the existing Unix socket is inactive.")
+			}
+			// Re-verify inode identity right before unlinking so a concurrent
+			// replacement is never disconnected.
+			info2, statErr := os.Lstat(path)
+			if statErr != nil {
+				if !os.IsNotExist(statErr) {
+					return nil, e.New(e.CategoryConflict, "SOCKET_EXISTS", "Cannot re-verify stale Unix socket before removal.")
+				}
+			} else if info2.Mode()&os.ModeSocket == 0 || !os.SameFile(info, info2) {
+				return nil, e.New(e.CategoryConflict, "SOCKET_EXISTS", "The Unix socket changed while probing; refusing to remove it.")
+			} else if rmErr := os.Remove(path); rmErr != nil && !os.IsNotExist(rmErr) {
+				return nil, e.New(e.CategoryConflict, "SOCKET_EXISTS", "Cannot remove stale Unix socket.")
+			}
+		}
 	}
 	l, err := net.Listen("unix", path)
 	if err != nil {
@@ -145,7 +186,7 @@ func Call(ctx context.Context, socket string, r Request) (json.RawMessage, error
 	}
 	v, _ := json.Marshal(r)
 	tr := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", socket)
 	}}
 	defer tr.CloseIdleConnections()
 	client := &http.Client{Transport: tr, Timeout: 35 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -165,10 +206,13 @@ func Call(ctx context.Context, socket string, r Request) (json.RawMessage, error
 	}
 	if resp.StatusCode != 200 {
 		var p e.Payload
-		if safejson.Decode(v, &p, true) != nil {
+		if safejson.Decode(v, &p, true) != nil || p.Error.Code == "" {
 			return nil, e.New(e.CategoryParse, "BROKER_RESPONSE", "Invalid broker error response.")
 		}
-		return nil, e.New(p.Error.Category, p.Error.Code, p.Error.Message).WithHint(p.Error.Hint).WithNextSteps(p.Error.NextSteps...)
+		x := e.New(p.Error.Category, p.Error.Code, p.Error.Message).WithHint(p.Error.Hint).WithNextSteps(p.Error.NextSteps...).WithDetails(p.Error.Details)
+		x.Retryable = p.Error.Retryable
+		x.HTTPStatus = p.Error.HTTPStatus
+		return nil, x
 	}
 	var data any
 	if safejson.Decode(v, &data, false) != nil {

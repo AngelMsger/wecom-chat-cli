@@ -2,6 +2,56 @@
 
 ## Unreleased
 
+## [0.5.0] - 2026-11-29
+
+- Serialize concurrent connection and relay diagnostics. Validate saved profile and context conflicts before updating setup files.
+- Require explicit write intent to persist listener transitions and drain notifications. Preview these operations with `--dry-run`.
+- Update the companion Skill to 0.5.0.
+
+- Safely remove confirmed dead stale Unix sockets (`ECONNREFUSED` plus inode
+  re-verification) on broker startup while rejecting live sockets and non-socket
+  files; preserve broker error `details`, `retryable` and `http_status` in
+  `broker.Call`; classify read-op timeouts as retryable `SCAN_TIMEOUT`.
+- Report the exact failing path and curated reason in `UNSAFE_PATH` without
+  weakening ancestor checks or exposing file contents; keep single-hard-link
+  enforcement on private lock files.
+- Separate `scan_retry_limit` (including `-1` for unlimited steady-state
+  exponential backoff) and `delivery_retry_limit` with `retry_limit` fallback;
+  retry transient local `BUSY`/`SCAN_TIMEOUT`/`BROKER_UNAVAILABLE` scans without
+  relaxing delivery retries; add `--retry-scan`, continuous `--duration 0` /
+  `--max-batches 0`, persisted sanitized failure diagnostics and queue age.
+- Decouple relay operational tuning (`timeout_seconds` up to 120s, retry limits,
+  batching, pacing and explicit `proxy_url`) from `ConsumerDigest` with in-place
+  v0.4.0 migration preserving `legacy_consumer`, historical batch IDs, receipts,
+  and never-attempted expiry semantics.
+- Distinguish pre-connect DNS/dial/proxy/TLS failures (`RELAY_UNREACHABLE`,
+  retryable within `delivery_retry_limit`) from post-send uncertainty
+  (`RELAY_OUTCOME_UNKNOWN`, halting until `relay resolve`) in `http_accepted`
+  webhook mode, without inheriting ambient HTTP proxy variables.
+- Persist sanitized `reply_failure` diagnostics (`phase`, `code`, numeric
+  `upstream_errcode`) on failed and uncertain WebSocket replies and expose them
+  in `event get` and `reply get` without weakening at-most-once send enforcement.
+- Update `github.com/gorilla/websocket` to `v1.5.4-0.20240701034025-d67f41855da4`
+  (fixing `GO-2026-6278`) and refresh `golang.org/x/{net,sys,term}` (`go 1.26.0`,
+  pinned `toolchain go1.27.4`) so `make vuln` reports zero vulnerabilities.
+- Add Go-native `relay check` and `relay notify` listener health checks and
+  edge-triggered FIFO notification delivery (`internal/monitor`), probing real
+  broker connectivity via existing operator `status.connected` without altering
+  `WatchMetadata`, alerting dynamically against earliest `reply_expires_at`
+  (handling short TTL policies down to 10s), and stripping `WECOM_CHAT_*` from
+  alert handler environments.
+- Harden systemd recovery in `deploy/wecom-chat.service` (`Restart=always` with
+  `RestartPreventExitStatus=3 4 5 6 10 11` and `OnFailure=wecom-chat-alert@%n.service`)
+  so `CONNECTION_DISPLACED` (exit 11) stays stopped while unexpected crashes get
+  bounded recovery, alongside reference health/notify timer and path units.
+- Add named client contexts (`config path|get-contexts|set-context|use-context|delete-context`,
+  preserving legacy `config example` and `config validate`), offline-by-default
+  `connect` (writing `profile.yaml`, strict `broker.json`, optional `relay.json`,
+  named context and optional OS keyring secret without dialing WeCom), unified
+  `serve` (orchestrating broker and optional relay over the same `broker.lock`,
+  `0700`/`0750` directories and dual sockets while top-level `status` continues
+  to query the broker), and `auth logout`.
+
 ## [0.4.0] - 2026-11-12
 
 - Add trusted-service `relay run/status/resolve` with a durable metadata outbox,

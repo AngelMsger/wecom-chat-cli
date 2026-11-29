@@ -94,27 +94,31 @@ No live routine was invoked to validate this port.
 | Mode | Success | Recovery responsibility |
 | --- | --- | --- |
 | `explicit_ack` (default) | 2xx with exactly `{"ack":"BATCH_ID"}` | Authenticated receiver atomically deduplicates and durably enqueues before ACK; retry the same immutable batch |
-| `http_accepted` (opt-in) | Exactly HTTP 200, without reading a completion body | Sender saves acceptance receipt; network loss/cancellation or leftover `sending` becomes `unknown` and stops pending host-history reconciliation |
+| `http_accepted` (opt-in) | Exactly HTTP 200, without reading a completion body | Sender saves acceptance receipt; pre-connect DNS/dial/proxy/TLS failures retry within `delivery_retry_limit`; post-send network loss/cancellation or leftover `sending` becomes `unknown` and halts pending host-history reconciliation |
 
 Other HTTP responses in the documented Grok contract mean no run started.
-Only transient rejection codes receive the configured bounded retry; redirects,
-authentication and protocol errors stop. `Idempotency-Key` is correlation evidence,
-not a receiver guarantee. The transport cannot silently replay a POST. Terminal
-errors and retry budgets persist across process restart.
+Only transient rejection codes and verified pre-connect transport failures
+receive the configured bounded delivery retry; redirects, authentication and
+protocol errors stop. `Idempotency-Key` is correlation evidence, not a receiver
+guarantee. The transport cannot silently replay a POST or inherit ambient proxy
+environment variables. Terminal errors, retry budgets and sanitized failure
+diagnostics persist across process restart.
 
 Provision private existing directories and protected JSON from
 [relay.example.json](../deploy/relay.example.json) or
 [grok.example.json](../deploy/grok.example.json). Replace the example URL with the
 operator's actual routine URL. Inject the configured `token_env` through a protected
 service environment, never argv, payloads or instructions. Use an ordinary OS
-supervisor with [the service example](../deploy/wecom-chat-relay.service); finite
-sessions resume the same state. Do not turn a terminal exit into a restart loop.
+supervisor with [the service example](../deploy/wecom-chat-relay.service); default
+`--duration 0` and `--max-batches 0` run continuously until interrupted, or pass
+explicit finite bounds to resume the same state. Do not turn a terminal exit
+into a restart loop.
 
 ```sh
 wecom-chat-cli --socket /run/wecom-chat-operator/bridge.sock \
   --bot-id BOT_ID --deployment support relay run \
   --config /etc/wecom-chat-relay/relay.json \
-  --state /var/lib/wecom-chat-relay/state.json --duration 24h --dry-run
+  --state /var/lib/wecom-chat-relay/state.json --dry-run
 # Run the same command with --allow-writes instead of --dry-run after provisioning.
 wecom-chat-cli relay status --state /var/lib/wecom-chat-relay/state.json
 ```
@@ -123,20 +127,29 @@ Dry-run is offline: no token lookup, broker requests, state writes or locks.
 `--allow-writes` is local write intent, not additional broker authority. Fresh
 state starts quietly at the current head; `--replay` applies only at creation.
 Chat requires durable `--state`; it intentionally omits Channel's lossy ephemeral
-mode for pending conversation work. Subsequent runs use the saved opaque cursor. Destination, limits, scope or policy
-changes require reconciliation; do not delete the queue or restart with replay.
-The watch gains additive page metadata for binding/progress, with unchanged
-existing reference and cursor formats.
+mode for pending conversation work. Subsequent runs use the saved opaque cursor.
+The consumer binding covers socket, bot, deployment, `webhook_url` and
+`delivery_mode`; operational tuning (`timeout_seconds`, retry limits, batching,
+pacing, `proxy_url`) does not invalidate saved queues. Upgrading a v0.4.0 state
+file works in place: first resume once with the original v0.4.0 config (which
+migrates the consumer digest while preserving `legacy_consumer` for retained
+batch IDs and receipts), then adjust tuning parameters freely without rebuilding
+the queue or invalidating supervisor claims. Destination, mode, scope or policy
+changes still require reconciliation; do not delete the queue or restart with
+replay. The watch keeps existing reference and cursor formats unchanged.
 
 | Configuration | Default / bounds | Meaning |
 | --- | --- | --- |
 | `batch_window_seconds` | 1 / 1–300 | Maximum wait from the oldest pending reference; full batches seal early |
 | `batch_size` | 50 / 1–100 | Maximum references per batch |
 | `queue_limit` | 1000 / batch size–10000 | Pending plus inflight references; full queues stop collection, not cursor safety |
-| `timeout_seconds` | 10 / 1–30 | One POST deadline |
-| `retry_limit` | 0 / 0–20 | Extra delivery/source attempts, persisted across restarts |
-| `retry_base_seconds` | 5 / 1–300 | Exponential backoff, capped at five minutes |
+| `timeout_seconds` | 10 / 1–120 | One POST deadline |
+| `retry_limit` | 0 / 0–20 | Legacy shared retry limit inherited when phase overrides are omitted |
+| `scan_retry_limit` | inherits `retry_limit` / -1–20 | Local broker scan retries (`-1` enables unlimited steady-state exponential backoff capped at 5m; retries `BROKER_UNAVAILABLE`, `BUSY`, `SCAN_TIMEOUT`, `RATE_LIMITED`) |
+| `delivery_retry_limit` | inherits `retry_limit` / 0–20 | Extra webhook delivery attempts on transient HTTP rejections or verified pre-connect errors |
+| `retry_base_seconds` | 5 / 1–300 | Exponential backoff base, capped at five minutes (jittered for scans) |
 | `min_delivery_interval_seconds` | 0 / 0–3600 | Persisted spacing between POST starts, including retries |
+| `proxy_url` | empty / `http`, `https`, `socks5`, `socks5h` | Optional explicit webhook proxy URL; ambient proxy environment variables are ignored |
 
 This is bounded batching plus pacing, not a sliding quiet-period timer. Grouping
 uses `(session_key, session_epoch)` and retains every message ID in order; it does
@@ -150,7 +163,8 @@ starting a conversation worker; reconnects, resets or earlier assignments can ma
 a queued reference stale.
 
 Chat's default reply deadline is 120 seconds. The Grok example uses a one-second
-window and five-second spacing as an illustration, not a throughput guarantee.
+window and five-second spacing (with unlimited scan retries and zero delivery
+retries) as an illustration, not a throughput guarantee.
 Tune against actual host quotas, shared account usage and reply latency; a backlog
 can expire before a grant is issued. Do not copy Channel's 30/60-second example
 without checking this budget. If the host cannot issue isolated single-event grants,
@@ -204,16 +218,59 @@ wecom-chat-cli relay resolve --state /var/lib/wecom-chat-relay/state.json \
 
 Use `not_accepted` only with host evidence that no run started; absence of a claim
 is insufficient. After verified non-acceptance, resume with the original
-configuration/state and its remaining retry budget. Use `relay run --retry-failed`
-only after the budget is exhausted or a terminal rejection is repaired. That flag
-cannot clear an unknown outcome. `accepted` preserves the original batch in a receipt.
+configuration/state and its remaining retry budget. Use `relay run --retry-scan`
+to clear a blocked or exhausted local scan without resetting inflight delivery
+attempts; use `relay run --retry-failed` only after the delivery budget is
+exhausted or a terminal rejection is repaired. Neither flag can clear an unknown
+outcome. `accepted` preserves the original batch in a receipt. `relay status`
+exposes sanitized `scan_state`, `last_scan_error`, `last_delivery_error`,
+`scan_history`, and `oldest_queued_at` across restarts without storing raw error
+strings or credentials.
 
 Sender and consumer snapshots are capped at 16 MiB; accepted receipts and batch
 claims at 10000, event dedupe at 20000. Capacity stops safely, without deleting
 unacknowledged responsibility. Archive only after reconciling pending work and the
 possible replay lifetime. Private files must be mode 0600 with trusted ancestors;
-symlinks and hard links are rejected. Files do not prove a service is alive. Health
-monitoring, backups and a supported supervisor remain ordinary host responsibilities.
+symlinks and hard links are rejected. Files do not prove a service is alive.
+
+### Listener health monitoring and edge notifications
+
+A disconnected WeCom WebSocket still lets local `event.watch` return empty pages,
+so stale-scan timestamps alone miss upstream disconnect outages. `relay check`
+combines systemd unit liveness, the relay snapshot's scan/delivery/queue state,
+and a live operator `status` query (`connected` and `generation`) without adding
+fields to `WatchMetadata`. Queue urgency alerts evaluate the earliest pending or
+inflight `reply_expires_at` against the message's TTL (clamped to half the TTL
+for short policies down to 10 seconds, rather than waiting for a fixed 60-second
+queue age).
+
+```sh
+wecom-chat-cli --socket /run/wecom-chat-operator/bridge.sock \
+  --bot-id BOT_ID --deployment support relay check --single --allow-writes \
+  --state /var/lib/wecom-chat-relay/state.json \
+  --alert-state /var/lib/wecom-chat-health-relay/probe-state.json \
+  --outbox /var/lib/wecom-chat-health-relay/outbox
+
+wecom-chat-cli relay notify --allow-writes \
+  --outbox /var/lib/wecom-chat-health-relay/outbox \
+  --lock /run/wecom-chat-notify-relay/notify.lock \
+  --exec /usr/bin/logger -- --priority daemon.err --tag wecom-chat-alert
+```
+
+Stateful checks and notification delivery require `--allow-writes`. With `--dry-run`, a check reports health without persisting transitions, and notify previews its destination without draining the outbox or starting a handler.
+
+`relay check` returns exit 11 (`LISTENER_UNHEALTHY`) when unhealthy and writes
+edge-triggered `alert` / `recovered` records to the private FIFO outbox only on
+state transitions. `relay notify` drains queued transitions in order while
+stripping `WECOM_CHAT_*` environment variables before invoking `--exec`. See
+[wecom-chat-health-relay.service](../deploy/wecom-chat-health-relay.service),
+[wecom-chat-health-relay.timer](../deploy/wecom-chat-health-relay.timer),
+[wecom-chat-notify-relay.service](../deploy/wecom-chat-notify-relay.service),
+and [wecom-chat-notify-relay.path](../deploy/wecom-chat-notify-relay.path) for
+reference systemd units. For single-host operator deployments, offline `connect`
+plus unified `serve` can provision and orchestrate both broker and relay over
+the same `broker.lock` and dual-socket boundary while keeping top-level `status`
+bound directly to the broker.
 
 ## Authority split
 

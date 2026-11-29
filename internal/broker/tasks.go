@@ -234,7 +234,11 @@ func (b *Broker) proposalView(ev state.Event) any {
 	if ev.Received+int64(b.Policy.RetentionSeconds) <= b.Now().Unix() {
 		p.Text = ""
 	}
-	return wrap(map[string]any{"event_id": ev.ID, "session_key": b.sessionKey(ev), "session_epoch": ev.SessionEpoch, "sender_user_id": ev.UserID, "conversation": map[string]string{"type": ev.ChatType, "id": ev.ChatID}, "expires_at": ev.Task.Expires, "proposal": p, "send_status": ev.ReplyStatus, "risk_report": ev.Report, "revoked": ev.Task.Revoked})
+	v := map[string]any{"event_id": ev.ID, "session_key": b.sessionKey(ev), "session_epoch": ev.SessionEpoch, "sender_user_id": ev.UserID, "conversation": map[string]string{"type": ev.ChatType, "id": ev.ChatID}, "expires_at": ev.Task.Expires, "proposal": p, "send_status": ev.ReplyStatus, "risk_report": ev.Report, "revoked": ev.Task.Revoked}
+	if ev.ReplyFailure != nil {
+		v["reply_failure"] = ev.ReplyFailure
+	}
+	return wrap(v)
 }
 func (b *Broker) proposeLocked(ctx context.Context, r Request, d state.Snapshot, ev *state.Event) (any, error) {
 	if ev.Report != nil {
@@ -336,6 +340,29 @@ func (b *Broker) canSend(d state.Snapshot, ev *state.Event) error {
 	return b.checkText(ev.Proposal.Text, "")
 }
 
+func replyFailure(err error) *state.ReplyFailure {
+	if err == nil {
+		return nil
+	}
+	var re *aibot.ReplyError
+	if errors.As(err, &re) {
+		f := &state.ReplyFailure{Phase: string(re.Phase), Code: re.Code}
+		if re.UpstreamErrcode != nil {
+			ec := *re.UpstreamErrcode
+			f.UpstreamErrcode = &ec
+		}
+		return f
+	}
+	switch {
+	case errors.Is(err, aibot.ErrUnavailable):
+		return &state.ReplyFailure{Phase: string(aibot.PhasePreSend), Code: "CONNECTION_UNAVAILABLE"}
+	case errors.Is(err, aibot.ErrRejected):
+		return &state.ReplyFailure{Phase: string(aibot.PhaseAck), Code: "UPSTREAM_REJECTED"}
+	default:
+		return &state.ReplyFailure{Phase: string(aibot.PhaseAck), Code: "REPLY_UNCERTAIN"}
+	}
+}
+
 // Caller holds the admission lock across persistence and I/O. A completed revoke,
 // reset or block cannot race a send that has not started. No alternate send path.
 func (b *Broker) sendLocked(ctx context.Context, d state.Snapshot, ev *state.Event) (any, error) {
@@ -357,22 +384,28 @@ func (b *Broker) sendLocked(ctx context.Context, d state.Snapshot, ev *state.Eve
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if b.Now().Unix() >= ev.Task.Expires {
-		err = aibot.ErrUnavailable
-	} else {
-		err = b.Sender.Reply(ctx, ev.Generation, ev.RequestID, "stream_"+hash(ev.ID)[:32], ev.Proposal.Text)
-	}
+	var failure *state.ReplyFailure
 	status := "sent"
-	if err != nil {
+	if b.Now().Unix() >= ev.Task.Expires {
+		status = "failed"
+		failure = &state.ReplyFailure{Phase: string(aibot.PhasePreSend), Code: "TASK_EXPIRED"}
+	} else if sendErr := b.Sender.Reply(ctx, ev.Generation, ev.RequestID, "stream_"+hash(ev.ID)[:32], ev.Proposal.Text); sendErr != nil {
 		status = "uncertain"
-		if errors.Is(err, aibot.ErrRejected) || errors.Is(err, aibot.ErrUnavailable) {
+		if errors.Is(sendErr, aibot.ErrRejected) || errors.Is(sendErr, aibot.ErrUnavailable) {
 			status = "failed"
 		}
+		failure = replyFailure(sendErr)
 	}
-	if err = b.Store.Update(func(d *state.Snapshot) error { find(d, ev.ID).ReplyStatus = status; return nil }); err != nil {
+	if err = b.Store.Update(func(d *state.Snapshot) error {
+		v := find(d, ev.ID)
+		v.ReplyStatus = status
+		v.ReplyFailure = failure
+		return nil
+	}); err != nil {
 		return nil, e.New(e.CategoryConflict, "WRITE_UNCERTAIN", "Reply may have been sent; outcome persistence failed. Preserve the ledger and never replay the write.")
 	}
 	ev.ReplyStatus = status
+	ev.ReplyFailure = failure
 	ev.Proposal.ReviewStatus = "approved"
 	return b.proposalView(*ev), nil
 }

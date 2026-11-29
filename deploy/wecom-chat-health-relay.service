@@ -1,0 +1,46 @@
+[Unit]
+Description=Check expected WeCom Chat broker connection and relay listener
+After=basic.target
+OnFailure=wecom-chat-alert@%n.service
+
+[Service]
+Type=oneshot
+User=wecom-chat
+Group=wecom-chat-agents
+# Verifies systemd liveness, real broker WebSocket `status.connected`, and
+# reply_expires_at queue urgency without modifying broker/relay state.
+# Adjust --bot-id / --deployment (or configure a named context) via drop-in.
+ExecStart=/usr/local/bin/wecom-chat-cli --socket /run/wecom-chat-operator/bridge.sock --bot-id BOT_ID --deployment support relay check --single --allow-writes --alert-state /var/lib/wecom-chat-health-relay/probe-state.json --outbox /var/lib/wecom-chat-health-relay/outbox
+# Exit 11 (LISTENER_UNHEALTHY) preserves real check results while letting
+# edge-triggered outbox notifications replace per-probe OnFailure wakeups.
+SuccessExitStatus=11
+StateDirectory=wecom-chat-health-relay
+StateDirectoryMode=0700
+TimeoutStartSec=50
+TimeoutStopSec=5
+KillMode=control-group
+Restart=no
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ReadOnlyPaths=-/var/lib/wecom-chat-relay -/run/wecom-chat-operator
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectProc=invisible
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=true
+SystemCallArchitectures=native
+LimitCORE=0
+MemoryMax=128M
+TasksMax=32
+StandardOutput=journal
+StandardError=journal

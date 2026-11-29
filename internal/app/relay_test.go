@@ -137,7 +137,12 @@ func TestRelayRestartReusesBatchAndStopsOnUnsafeResume(t *testing.T) {
 				return broker.Page{}, e.New(e.CategoryConflict, code, "stop")
 			},
 			func(context.Context, relay.Batch) error { t.Fatal("dispatched after fatal resume"); return nil },
-			func(relay.State) error { t.Fatal("saved after fatal resume"); return nil },
+			func(s relay.State) error {
+				if s.LastScanError == nil || s.LastScanError.Code != code || s.ScanBlocked != e.CategoryConflict || s.After != saved.After || s.Inflight.Attempts != saved.Inflight.Attempts {
+					t.Fatal("fatal scan changed queue or lost diagnostics", s)
+				}
+				return nil
+			},
 			func(string, relay.State, string) {})
 		if e.Safe(err).Code != code {
 			t.Fatal(err)

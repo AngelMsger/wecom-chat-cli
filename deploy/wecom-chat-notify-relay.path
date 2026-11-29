@@ -1,0 +1,11 @@
+[Unit]
+Description=Watch queued WeCom Chat listener edge notifications
+
+[Path]
+DirectoryNotEmpty=/var/lib/wecom-chat-health-relay/outbox
+Unit=wecom-chat-notify-relay.service
+TriggerLimitIntervalSec=60s
+TriggerLimitBurst=20
+
+[Install]
+WantedBy=multi-user.target
