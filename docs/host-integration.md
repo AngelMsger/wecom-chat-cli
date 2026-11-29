@@ -246,16 +246,18 @@ queue age).
 
 ```sh
 wecom-chat-cli --socket /run/wecom-chat-operator/bridge.sock \
-  --bot-id BOT_ID --deployment support relay check --single \
+  --bot-id BOT_ID --deployment support relay check --single --allow-writes \
   --state /var/lib/wecom-chat-relay/state.json \
   --alert-state /var/lib/wecom-chat-health-relay/probe-state.json \
   --outbox /var/lib/wecom-chat-health-relay/outbox
 
-wecom-chat-cli relay notify \
+wecom-chat-cli relay notify --allow-writes \
   --outbox /var/lib/wecom-chat-health-relay/outbox \
   --lock /run/wecom-chat-notify-relay/notify.lock \
   --exec /usr/bin/logger -- --priority daemon.err --tag wecom-chat-alert
 ```
+
+Stateful checks and notification delivery require `--allow-writes`. With `--dry-run`, a check reports health without persisting transitions, and notify previews its destination without draining the outbox or starting a handler.
 
 `relay check` returns exit 11 (`LISTENER_UNHEALTHY`) when unhealthy and writes
 edge-triggered `alert` / `recovered` records to the private FIFO outbox only on

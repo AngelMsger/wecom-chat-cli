@@ -344,9 +344,10 @@ func filteredNotifyEnv(environ []string) []string {
 	hasPath, hasLang := false, false
 	for _, entry := range environ {
 		k, _, _ := strings.Cut(entry, "=")
-		switch k {
-		case "WECOM_CHAT_BOT_SECRET", "WECOM_CHAT_TASK_TOKEN", "WECOM_CHAT_BOT_ID", "WECOM_CHAT_DEPLOYMENT", "WECOM_CHAT_SOCKET", "WECOM_CHAT_CONTEXT", "WECOM_CHAT_CONFIG":
+		if strings.HasPrefix(k, "WECOM_CHAT_") {
 			continue
+		}
+		switch k {
 		case "PATH":
 			hasPath = true
 		case "LANG":

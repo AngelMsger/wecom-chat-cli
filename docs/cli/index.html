@@ -225,7 +225,7 @@ Flags:
       --data-dir string            Optional private data directory override for state and sockets
       --delivery-mode string       Optional relay contract: http_accepted (default when webhook-url set) or explicit_ack
       --no-save-secret             Do not read or store WECOM_CHAT_BOT_SECRET in the credential store
-      --overwrite                  Overwrite conflicting profile or saved context coordinates
+      --overwrite                  Replace an existing standalone configuration or conflicting profile or context coordinates
       --proxy string               Optional explicit relay webhook proxy URL (http/https/socks5/socks5h)
       --reply-mode string          Reply policy: disabled, review (default), or template (default &#34;review&#34;)
       --webhook-token-env string   Environment variable name holding the webhook Bearer token
@@ -394,7 +394,7 @@ Use &#34;wecom-chat-cli relay [command] --help&#34; for more information about a
 
 Examples:
   wecom-chat-cli relay check --single --socket /run/wecom-chat-operator/bridge.sock --bot-id BOT_ID --deployment support
-  wecom-chat-cli relay check --single --alert-state /var/lib/wecom-chat-health-relay/probe-state.json --outbox /var/lib/wecom-chat-health-relay/outbox
+  wecom-chat-cli relay check --single --allow-writes --alert-state /var/lib/wecom-chat-health-relay/probe-state.json --outbox /var/lib/wecom-chat-health-relay/outbox
 
 Flags:
       --alert-state string                Private probe-state.json file for edge-triggered incident deduplication and recovery tracking
@@ -459,7 +459,7 @@ Global Flags:
   wecom-chat-cli relay notify [-- ARGS...] [flags]
 
 Examples:
-  wecom-chat-cli relay notify --outbox /var/lib/wecom-chat-health-relay/outbox --lock /run/wecom-chat-notify-relay/notify.lock --exec /usr/bin/logger -- --priority daemon.err --tag wecom-chat-alert
+  wecom-chat-cli relay notify --allow-writes --outbox /var/lib/wecom-chat-health-relay/outbox --lock /run/wecom-chat-notify-relay/notify.lock --exec /usr/bin/logger -- --priority daemon.err --tag wecom-chat-alert
 
 Flags:
       --exec string             Fixed absolute executable invoked once per queued event with JSON on stdin

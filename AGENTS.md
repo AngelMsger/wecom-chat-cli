@@ -108,3 +108,5 @@ back named client contexts with `agent-cli-kit/config` alongside legacy `config
 example`/`config validate`, keep top-level `status` querying the broker directly,
 and share `broker.lock`, strict `0700`/`0750` directories and dual sockets
 between unified `serve` and `broker serve`.
+
+Preview and validate setup conflicts before writing operator files. Serialize concurrent broker and relay notices to the command writer. A monitor preview must preserve the outbox and must never run its delivery handler.

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/angelmsger/agent-cli-kit/credstore"
@@ -155,10 +156,10 @@ func buildRelayConfigFromProfile(w config.ProfileWebhook) (relay.Config, bool, e
 	return cfg, true, nil
 }
 
-func syncOperatorContext(dir, name, socket, botID, deployment string, overwrite bool) error {
+func planOperatorContext(dir, name, socket, botID, deployment string, overwrite bool) (config.ClientFile, error) {
 	f, err := config.ReadClients(dir)
 	if err != nil {
-		return err
+		return f, err
 	}
 	cc := config.ClientContext{
 		Name:       name,
@@ -171,7 +172,7 @@ func syncOperatorContext(dir, name, socket, botID, deployment string, overwrite 
 	for i, existing := range f.Contexts {
 		if existing.Name == name {
 			if existing != cc && !overwrite {
-				return e.New(e.CategoryConflict, "CONTEXT_CONFLICT", "Saved client context "+name+" has different coordinates; pass --overwrite or use a distinct --context name.")
+				return f, e.New(e.CategoryConflict, "CONTEXT_CONFLICT", "Saved client context "+name+" has different coordinates; pass --overwrite or use a distinct --context name.")
 			}
 			f.Contexts[i] = cc
 			replaced = true
@@ -184,7 +185,7 @@ func syncOperatorContext(dir, name, socket, botID, deployment string, overwrite 
 	if f.Current == "" || overwrite {
 		f.Current = name
 	}
-	return config.SaveClients(dir, f)
+	return f, nil
 }
 
 func ensureBrokerDirs(pol config.Policy) error {
@@ -196,13 +197,19 @@ func ensureBrokerDirs(pol config.Policy) error {
 		return err
 	}
 	agentDir := filepath.Dir(pol.AgentSocket)
+	if _, err := securefs.EnsurePrivateDir(filepath.Dir(agentDir)); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(agentDir, 0750); err != nil {
 		return e.New(e.CategoryConfig, "UNSAFE_PATH", "Could not create agent socket directory.")
+	}
+	if err := securefs.Directory(agentDir, false, false); err != nil {
+		return err
 	}
 	if err := os.Chmod(agentDir, 0750); err != nil {
 		return e.New(e.CategoryConfig, "UNSAFE_PATH", "Could not set permissions on agent socket directory.")
 	}
-	return securefs.Directory(agentDir, false, false)
+	return nil
 }
 
 func connectCommand(runtime chatRuntime, configDir, rootBot, rootDeployment *string, dryRun *bool, emit func(*cobra.Command, any) error) *cobra.Command {
@@ -244,13 +251,17 @@ func connectCommand(runtime chatRuntime, configDir, rootBot, rootDeployment *str
 			}
 
 			p := config.DefaultProfile(botID, dep)
-			if existing, exists, loadErr := config.LoadProfile(dir); loadErr == nil && exists {
+			existing, exists, err := config.LoadProfile(dir)
+			if err != nil {
+				return err
+			}
+			if exists {
 				if (existing.BotID != botID || existing.Deployment != dep) && !overwrite {
 					return e.New(e.CategoryConflict, "PROFILE_CONFLICT", "An existing profile targets a different bot or deployment; pass --overwrite or use a separate --config-dir.")
 				}
-				p = existing
-				p.BotID = botID
-				p.Deployment = dep
+				if existing.BotID == botID && existing.Deployment == dep {
+					p = existing
+				}
 			}
 			if ctxName != "" {
 				p.Context = strings.ToLower(strings.TrimSpace(ctxName))
@@ -280,6 +291,15 @@ func connectCommand(runtime chatRuntime, configDir, rootBot, rootDeployment *str
 				p.Webhook.ProxyURL = strings.TrimSpace(proxyURL)
 			}
 
+			if !exists && !overwrite {
+				for _, path := range []string{config.PolicyPath(dir), config.RelayPath(dir)} {
+					if _, statErr := os.Lstat(path); statErr == nil {
+						return e.New(e.CategoryConflict, "PROFILE_CONFLICT", "Existing standalone configuration requires --overwrite or a separate --config-dir.")
+					} else if !os.IsNotExist(statErr) {
+						return e.New(e.CategoryConfig, "CONFIG_READ", "Could not inspect existing operator configuration.")
+					}
+				}
+			}
 			p = p.WithDefaults()
 			pol, err := p.BuildPolicy(dir)
 			if err != nil {
@@ -290,6 +310,10 @@ func connectCommand(runtime chatRuntime, configDir, rootBot, rootDeployment *str
 				return err
 			}
 
+			contexts, err := planOperatorContext(dir, p.Context, pol.OperatorSocket, p.BotID, p.Deployment, overwrite)
+			if err != nil {
+				return err
+			}
 			if *dryRun {
 				return emit(cmd, map[string]any{
 					"dry_run":         true,
@@ -340,7 +364,7 @@ func connectCommand(runtime chatRuntime, configDir, rootBot, rootDeployment *str
 					return err
 				}
 			}
-			if err := syncOperatorContext(resolvedDir, p.Context, pol.OperatorSocket, p.BotID, p.Deployment, overwrite); err != nil {
+			if err := config.SaveClients(resolvedDir, contexts); err != nil {
 				return err
 			}
 
@@ -406,7 +430,7 @@ func connectCommand(runtime chatRuntime, configDir, rootBot, rootDeployment *str
 	f.StringVar(&webhookTokenEnv, "webhook-token-env", "", "Environment variable name holding the webhook Bearer token")
 	f.StringVar(&deliveryMode, "delivery-mode", "", "Optional relay contract: http_accepted (default when webhook-url set) or explicit_ack")
 	f.StringVar(&proxyURL, "proxy", "", "Optional explicit relay webhook proxy URL (http/https/socks5/socks5h)")
-	f.BoolVar(&overwrite, "overwrite", false, "Overwrite conflicting profile or saved context coordinates")
+	f.BoolVar(&overwrite, "overwrite", false, "Replace an existing standalone configuration or conflicting profile or context coordinates")
 	f.BoolVar(&noSaveSecret, "no-save-secret", false, "Do not read or store WECOM_CHAT_BOT_SECRET in the credential store")
 	return cmd
 }
@@ -558,8 +582,14 @@ func serveCommand(runtime chatRuntime, configDir *string, dryRun *bool, emit fun
 
 			client := runtime.client(pol.BotID, secret)
 			b := broker.New(pol, st, client, secret)
+			var noticeMu sync.Mutex
+			emitNotice := func(record any) {
+				noticeMu.Lock()
+				defer noticeMu.Unlock()
+				output.EmitNotice(cmd.ErrOrStderr(), record)
+			}
 			return b.Serve(cmd.Context(), func(runCtx context.Context) error {
-				output.EmitNotice(cmd.ErrOrStderr(), map[string]any{"_notice": map[string]any{
+				emitNotice(map[string]any{"_notice": map[string]any{
 					"serve":           "ready",
 					"bot_id":          pol.BotID,
 					"deployment":      pol.Deployment,
@@ -573,7 +603,7 @@ func serveCommand(runtime chatRuntime, configDir *string, dryRun *bool, emit fun
 				errCh := make(chan error, 2)
 				go func() {
 					err := client.Run(subCtx, b.Ingest, func(status string) {
-						output.EmitNotice(cmd.ErrOrStderr(), map[string]any{"_notice": map[string]string{"connection": status}})
+						emitNotice(map[string]any{"_notice": map[string]string{"connection": status}})
 					})
 					if errors.Is(err, aibot.ErrAuthentication) {
 						errCh <- e.New(e.CategoryAuth, "AUTH_REJECTED", "The smart-bot subscription was rejected; ask the operator to verify credentials.")
@@ -609,7 +639,7 @@ func serveCommand(runtime chatRuntime, configDir *string, dryRun *bool, emit fun
 							if code != "" {
 								v["error_code"] = code
 							}
-							output.EmitNotice(cmd.ErrOrStderr(), map[string]any{"_notice": map[string]any{"relay": v}})
+							emitNotice(map[string]any{"_notice": map[string]any{"relay": v}})
 						}
 						errCh <- pumpRelay(subCtx, rcfg, scan, rst, interval, 0, fetch, hook.Send, rstore.Save, notice)
 					}()

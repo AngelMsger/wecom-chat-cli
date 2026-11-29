@@ -15,6 +15,8 @@ remain compatible. Operators provision a new private relay state and choose a
 quiet baseline or explicit replay; the relay never issues grants or approves replies.
 See [webhook delivery](host-integration.md#durable-webhook-delivery).
 
+Version 0.5.0 adds offline setup, named contexts, unified serving and connection-aware relay monitoring. It embeds companion Skill 0.5.0 and migrates the previous relay state on first use with the original configuration. Install the matching systemd units when enabling listener alerts.
+
 ## Repository bootstrap
 
 The intended public repository is `AngelMsger/wecom-chat-cli`; the documentation

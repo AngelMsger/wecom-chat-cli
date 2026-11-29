@@ -33,7 +33,7 @@ wecom-chat-cli connect [flags]
       --delivery-mode string       Optional relay contract: http_accepted (default when webhook-url set) or explicit_ack
   -h, --help                       help for connect
       --no-save-secret             Do not read or store WECOM_CHAT_BOT_SECRET in the credential store
-      --overwrite                  Overwrite conflicting profile or saved context coordinates
+      --overwrite                  Replace an existing standalone configuration or conflicting profile or context coordinates
       --proxy string               Optional explicit relay webhook proxy URL (http/https/socks5/socks5h)
       --reply-mode string          Reply policy: disabled, review (default), or template (default "review")
       --webhook-token-env string   Environment variable name holding the webhook Bearer token

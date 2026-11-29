@@ -11,7 +11,7 @@ Group=wecom-chat-agents
 # Default handler records each edge transition to the local journal/syslog.
 # Replace ExecStart (and add EnvironmentFile / AF_INET / AF_INET6 if needed) in
 # an operator-owned drop-in to attach a remote notification transport.
-ExecStart=/usr/local/bin/wecom-chat-cli relay notify --max-events 100 --outbox /var/lib/wecom-chat-health-relay/outbox --lock /run/wecom-chat-notify-relay/notify.lock --exec /usr/bin/logger -- --priority daemon.err --tag wecom-chat-alert
+ExecStart=/usr/local/bin/wecom-chat-cli relay notify --allow-writes --max-events 100 --outbox /var/lib/wecom-chat-health-relay/outbox --lock /run/wecom-chat-notify-relay/notify.lock --exec /usr/bin/logger -- --priority daemon.err --tag wecom-chat-alert
 RuntimeDirectory=wecom-chat-notify-relay
 RuntimeDirectoryMode=0700
 TimeoutStartSec=55min

@@ -147,7 +147,7 @@ func TestRelayCheckDetectsBrokerDisconnectedAndDynamicExpiryAndDrainsFIFO(t *tes
 
 	args := []string{
 		"--socket", fakeSock, "--bot-id", "bot-1", "--deployment", "support",
-		"relay", "check", "--single", "--state", relayStatePath,
+		"relay", "check", "--single", "--allow-writes", "--state", relayStatePath,
 		"--alert-state", alertStatePath, "--outbox", outboxDir,
 	}
 
@@ -189,8 +189,22 @@ func TestRelayCheckDetectsBrokerDisconnectedAndDynamicExpiryAndDrainsFIFO(t *tes
 		t.Fatalf("expected recovered check, err=%v out=%s", err, out)
 	}
 
-	// 5. FIFO notify drains exact alert -> recovered pair.
-	notifyOut, _, err := runChatWithRuntime(context.Background(), rt, "relay", "notify", "--outbox", outboxDir, "--lock", lockPath)
+	// Preview and default read-only invocations must preserve the queued pair.
+	preview := []string{"relay", "notify", "--outbox", outboxDir, "--lock", lockPath}
+	if _, _, err := runChatWithRuntime(context.Background(), rt, preview...); err == nil {
+		t.Fatal("notify without write intent drained the outbox")
+	}
+	if _, _, err := runChatWithRuntime(context.Background(), rt, append(preview, "--dry-run")...); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WECOM_CHAT_TASK_TOKEN", "synthetic-task")
+	if _, _, err := runChatWithRuntime(context.Background(), rt, append(preview, "--allow-writes")...); e.Safe(err).Code != "OPERATOR_SESSION_REQUIRED" {
+		t.Fatalf("worker notify: %v", err)
+	}
+	t.Setenv("WECOM_CHAT_TASK_TOKEN", "")
+
+	// FIFO notify drains the original alert and recovery.
+	notifyOut, _, err := runChatWithRuntime(context.Background(), rt, "relay", "notify", "--allow-writes", "--outbox", outboxDir, "--lock", lockPath)
 	if err != nil {
 		t.Fatalf("relay notify failed: %v", err)
 	}
@@ -225,8 +239,13 @@ func TestRelayCheckDetectsBrokerDisconnectedAndDynamicExpiryAndDrainsFIFO(t *tes
 }
 
 func TestSystemdUnitsDisplacementStopsAndCrashRestartsBounded(t *testing.T) {
-	// Scenario 1: Displaced smart-bot connection exits with code 11 (CONNECTION_DISPLACED).
-	dir, err := filepath.EvalSymlinks(t.TempDir())
+	// Keep the socket path within the macOS sockaddr_un limit.
+	short, err := os.MkdirTemp("/tmp", "wc-disp-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(short) })
+	dir, err := filepath.EvalSymlinks(short)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -497,5 +516,39 @@ func TestOfflineConnectNamedContextsServeAndStatus(t *testing.T) {
 	}
 	if _, exists, err := config.LoadProfile(cfgDir); err != nil || !exists {
 		t.Fatalf("auth logout must preserve profile.yaml: exists=%v err=%v", exists, err)
+	}
+}
+
+func TestConnectPreservesExistingSetupOnError(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(base, "cfg")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	rt := defaultChatRuntime()
+	args := []string{"--config-dir", dir, "connect", "--bot-id", "bot-1", "--no-save-secret"}
+	policyPath := config.PolicyPath(dir)
+	if err := os.WriteFile(policyPath, []byte("standalone"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, extra := range [][]string{{"--dry-run"}, nil} {
+		if _, _, err := runChatWithRuntime(context.Background(), rt, append(args, extra...)...); e.Safe(err).Code != "PROFILE_CONFLICT" {
+			t.Fatalf("existing standalone configuration: %v", err)
+		}
+	}
+	profilePath := config.ProfilePath(dir)
+	if err := os.WriteFile(profilePath, []byte("version: ["), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runChatWithRuntime(context.Background(), rt, args...); e.Safe(err).Code != "PROFILE_INVALID" {
+		t.Fatalf("invalid saved profile: %v", err)
+	}
+	for path, want := range map[string]string{profilePath: "version: [", policyPath: "standalone"} {
+		if got, err := os.ReadFile(path); err != nil || string(got) != want {
+			t.Fatalf("unexpected content at %s: %q, %v", path, got, err)
+		}
 	}
 }

@@ -167,9 +167,6 @@ func (p Profile) BuildPolicy(configDir string) (Policy, error) {
 		}
 		dataDir = abs
 	}
-	if resolved, err := filepath.EvalSymlinks(dataDir); err == nil {
-		dataDir = resolved
-	}
 	agentSock, operatorSock, err := ProfileSocketPaths(dataDir)
 	if err != nil {
 		return Policy{}, err
@@ -200,6 +197,9 @@ func (p Profile) BuildPolicy(configDir string) (Policy, error) {
 func LoadProfile(dir string) (Profile, bool, error) {
 	var p Profile
 	path := ProfilePath(dir)
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return p, false, nil
+	}
 	raw, err := securefs.ReadPrivate(path, maxProfileBytes, false)
 	if err != nil {
 		if os.IsNotExist(err) {

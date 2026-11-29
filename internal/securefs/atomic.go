@@ -39,6 +39,20 @@ func EnsurePrivateDir(path string) (string, error) {
 		return "", e.New(e.CategoryConfig, "UNSAFE_PATH", "Invalid private directory path.")
 	}
 	abs = filepath.Clean(abs)
+	ancestor := abs
+	for {
+		_, err := os.Lstat(ancestor)
+		if err == nil {
+			break
+		}
+		if !os.IsNotExist(err) {
+			return "", e.New(e.CategoryConfig, "UNSAFE_PATH", "Cannot inspect private directory ancestry.")
+		}
+		ancestor = filepath.Dir(ancestor)
+	}
+	if err := Directory(ancestor, false, true); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(abs, 0700); err != nil {
 		return "", e.New(e.CategoryConfig, "UNSAFE_PATH", "Could not create private directory.")
 	}

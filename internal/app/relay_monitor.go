@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -48,7 +49,7 @@ func (s *relayApp) relayCheckCommand() *cobra.Command {
 			"codes only on probe errors. With --alert-state and --outbox, immutable events\n" +
 			"are queued only on threshold crossing, escalation, and genuine recovery.",
 		Example: "  wecom-chat-cli relay check --single --socket /run/wecom-chat-operator/bridge.sock --bot-id BOT_ID --deployment support\n" +
-			"  wecom-chat-cli relay check --single --alert-state /var/lib/wecom-chat-health-relay/probe-state.json --outbox /var/lib/wecom-chat-health-relay/outbox",
+			"  wecom-chat-cli relay check --single --allow-writes --alert-state /var/lib/wecom-chat-health-relay/probe-state.json --outbox /var/lib/wecom-chat-health-relay/outbox",
 	}
 
 	f := cmd.Flags()
@@ -71,6 +72,9 @@ func (s *relayApp) relayCheckCommand() *cobra.Command {
 	f.StringVar(&outboxDir, "outbox", "", "Private FIFO directory for immutable edge notification events (requires --alert-state)")
 
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
+		if os.Getenv("WECOM_CHAT_TASK_TOKEN") != "" {
+			return e.New(e.CategoryPermission, "OPERATOR_SESSION_REQUIRED", "Listener monitoring requires an operator session without a worker task token.")
+		}
 		if single && instance == "" {
 			instance = "default"
 		}
@@ -120,7 +124,10 @@ func (s *relayApp) relayCheckCommand() *cobra.Command {
 
 		var store *monitor.ProbeStateStore
 		var prev monitor.ProbeState
-		if alertStatePath != "" {
+		if alertStatePath != "" && !*s.dry {
+			if err := s.guard("relay check"); err != nil {
+				return err
+			}
 			var exists bool
 			var err error
 			store, prev, exists, err = monitor.OpenProbeState(alertStatePath)
@@ -190,6 +197,7 @@ func (s *relayApp) relayCheckCommand() *cobra.Command {
 			"failure_class":         string(assessment.FailureClass),
 			"restarts":              assessment.Restarts,
 			"broker_status_checked": assessment.BrokerChecked,
+			"dry_run":               *s.dry,
 			"transition":            transition,
 			"notified":              queuedEvent != nil && outboxDir != "",
 		}
@@ -230,7 +238,7 @@ func (s *relayApp) relayNotifyCommand() *cobra.Command {
 			"succeeds; on failure, draining stops immediately so no alert or recovery\n" +
 			"is dropped or reordered. With --exec, each event's sanitized JSON is piped\n" +
 			"to stdin of the fixed executable (arguments after -- are forwarded).",
-		Example: "  wecom-chat-cli relay notify --outbox /var/lib/wecom-chat-health-relay/outbox --lock /run/wecom-chat-notify-relay/notify.lock --exec /usr/bin/logger -- --priority daemon.err --tag wecom-chat-alert",
+		Example: "  wecom-chat-cli relay notify --allow-writes --outbox /var/lib/wecom-chat-health-relay/outbox --lock /run/wecom-chat-notify-relay/notify.lock --exec /usr/bin/logger -- --priority daemon.err --tag wecom-chat-alert",
 	}
 
 	f := cmd.Flags()
@@ -241,6 +249,9 @@ func (s *relayApp) relayNotifyCommand() *cobra.Command {
 	f.IntVar(&maxEvents, "max-events", 100, "Maximum queued events to drain in one run (1–1000)")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if os.Getenv("WECOM_CHAT_TASK_TOKEN") != "" {
+			return e.New(e.CategoryPermission, "OPERATOR_SESSION_REQUIRED", "Listener monitoring requires an operator session without a worker task token.")
+		}
 		if outboxDir == "" {
 			return e.New(e.CategoryUsage, "BAD_OUTBOX", "Supply --outbox pointing to the private alert event directory.")
 		}
@@ -262,6 +273,15 @@ func (s *relayApp) relayNotifyCommand() *cobra.Command {
 			}
 		} else {
 			target.Batch = func(res monitor.DrainResult) error { return s.emit(cmd, res) }
+		}
+		if maxEvents <= 0 || maxEvents > monitor.MaxOutboxEvents {
+			return e.New(e.CategoryUsage, "BAD_LIMIT", "max-events must be between 1 and 1000.")
+		}
+		if *s.dry {
+			return s.emit(cmd, map[string]any{"dry_run": true, "outbox": outboxDir, "max_events": maxEvents, "handler_configured": execPath != ""})
+		}
+		if err := s.guard("relay notify"); err != nil {
+			return err
 		}
 		res, err := monitor.DrainOutbox(cmd.Context(), outboxDir, lockPath, maxEvents, target)
 		if err != nil {

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.5.0] - 2026-11-29
+
+- Serialize concurrent connection and relay diagnostics. Validate saved profile and context conflicts before updating setup files.
+- Require explicit write intent to persist listener transitions and drain notifications. Preview these operations with `--dry-run`.
+- Update the companion Skill to 0.5.0.
+
 - Safely remove confirmed dead stale Unix sockets (`ECONNREFUSED` plus inode
   re-verification) on broker startup while rejecting live sockets and non-socket
   files; preserve broker error `details`, `retryable` and `http_status` in

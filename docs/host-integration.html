@@ -271,16 +271,17 @@ inflight <code>reply_expires_at</code> against the message's TTL (clamped to hal
 for short policies down to 10 seconds, rather than waiting for a fixed 60-second
 queue age).</p>
 <pre><code class="language-sh">wecom-chat-cli --socket /run/wecom-chat-operator/bridge.sock \
-  --bot-id BOT_ID --deployment support relay check --single \
+  --bot-id BOT_ID --deployment support relay check --single --allow-writes \
   --state /var/lib/wecom-chat-relay/state.json \
   --alert-state /var/lib/wecom-chat-health-relay/probe-state.json \
   --outbox /var/lib/wecom-chat-health-relay/outbox
 
-wecom-chat-cli relay notify \
+wecom-chat-cli relay notify --allow-writes \
   --outbox /var/lib/wecom-chat-health-relay/outbox \
   --lock /run/wecom-chat-notify-relay/notify.lock \
   --exec /usr/bin/logger -- --priority daemon.err --tag wecom-chat-alert
 </code></pre>
+<p>Stateful checks and notification delivery require <code>--allow-writes</code>. With <code>--dry-run</code>, a check reports health without persisting transitions, and notify previews its destination without draining the outbox or starting a handler.</p>
 <p><code>relay check</code> returns exit 11 (<code>LISTENER_UNHEALTHY</code>) when unhealthy and writes
 edge-triggered <code>alert</code> / <code>recovered</code> records to the private FIFO outbox only on
 state transitions. <code>relay notify</code> drains queued transitions in order while

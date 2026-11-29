@@ -17,7 +17,7 @@ wecom-chat-cli relay notify [-- ARGS...] [flags]
 ### Examples
 
 ```
-  wecom-chat-cli relay notify --outbox /var/lib/wecom-chat-health-relay/outbox --lock /run/wecom-chat-notify-relay/notify.lock --exec /usr/bin/logger -- --priority daemon.err --tag wecom-chat-alert
+  wecom-chat-cli relay notify --allow-writes --outbox /var/lib/wecom-chat-health-relay/outbox --lock /run/wecom-chat-notify-relay/notify.lock --exec /usr/bin/logger -- --priority daemon.err --tag wecom-chat-alert
 ```
 
 ### Options

@@ -206,6 +206,7 @@ func TestStoreCommitResumeAndFIFODrainRetention(t *testing.T) {
 	env := filteredNotifyEnv([]string{
 		"WECOM_CHAT_BOT_SECRET=secret",
 		"WECOM_CHAT_TASK_TOKEN=tok",
+		"WECOM_CHAT_CUSTOM_KEY=private",
 		"WECOM_CHAT_SOCKET=/run/x.sock",
 		"ALERT_WEBHOOK_TOKEN=keep-me",
 	})
