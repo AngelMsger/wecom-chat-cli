@@ -17,6 +17,8 @@ See [webhook delivery](host-integration.md#durable-webhook-delivery).
 
 Version 0.5.0 adds offline setup, named contexts, unified serving and connection-aware relay monitoring. It embeds companion Skill 0.5.0 and migrates the previous relay state on first use with the original configuration. Install the matching systemd units when enabling listener alerts.
 
+Version 0.5.1 pins agent-cli-kit v0.9.1 for standalone contract discovery. The bundled Skill is version 0.5.0.
+
 ## Repository bootstrap
 
 The intended public repository is `AngelMsger/wecom-chat-cli`; the documentation
