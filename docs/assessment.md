@@ -80,7 +80,7 @@ repository status was checked directly instead.
 Intentional product differences: explicit socket/bot/deployment flags instead
 of named contexts; broker-only environment credentials instead of worker login;
 no raw/table/projection output; no automatic runtime update checks;
-companion Skill is a checked-in guide, without an install/handshake command.
+the companion Skill uses a trusted local installer, independent of worker grants.
 Repository, Pages, CI and release infrastructure follow the [family release pattern](releasing.md).
 The kit's HTTP retry layer does not implement WebSockets; the domain transport
 therefore owns subscription/reconnect, with no retry of remote writes.

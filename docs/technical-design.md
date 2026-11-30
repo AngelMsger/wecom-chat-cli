@@ -46,7 +46,13 @@ its sender never creates task grants. `pkg/transport` re-exports the kit with
 redirect-free, single-attempt POST defaults.
 Filesystem/JSON/monitor helpers retain the Channel CLI's MIT attribution.
 
-The shared kit is pinned to v0.9.0. Chat uses its errors, output, argv normalization,
+The native binary embeds the same companion document that the npm release packages.
+In a trusted setup session, `skill install` uses the kit's agent directory catalog
+and refreshes one managed file per target with atomic replacement. Preview,
+inspection and installation share path checks. The broker and task-grant protocol
+are independent of this local workflow.
+
+The shared kit is pinned to v0.9.1. Chat uses its errors, output, argv normalization,
 named client configuration, keyring credential store (for operator `connect`/`auth logout`
 only), and HTTP transport for relay POSTs. Upstream intake retains the dedicated
 WebSocket client; local Unix-socket requests explicitly refuse redirects. Webhook

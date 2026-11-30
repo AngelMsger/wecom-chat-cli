@@ -91,7 +91,7 @@ async function install() {
 }
 
 function welcomeText() {
-  return 'Setup: wecom-chat-cli auth guide; wecom-chat-cli config example\nInstall the matching skills/wecom-chat guide from the release tag and reload the worker context.\n';
+  return 'Setup: wecom-chat-cli auth guide; wecom-chat-cli config example\nAfter upgrading: run wecom-chat-cli skill install in a trusted setup session, then reload the worker context.\n';
 }
 module.exports = { install, binPath, assetName, verifyChecksum, httpGet, welcomeText, REPO };
 if (require.main === module) {

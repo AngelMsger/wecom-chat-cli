@@ -22,6 +22,7 @@ Available Commands:
   reply       Propose immutable replies and independently review sends
   serve       Orchestrate the configured Chat broker and optional durable metadata relay
   session     Operator-controlled conversation fences
+  skill       Install and inspect the bundled companion Skill
   status      Inspect broker connectivity and scope
   task        Issue or consume single-event worker grants
   version     Show the local CLI version
@@ -969,6 +970,125 @@ Flags:
       --event string         An event identifying the session
       --expected-epoch int   Current session epoch from an event record
       --yes                  Confirm the conversation reset
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
+```
+
+## wecom-chat-cli skill
+
+Install and inspect the bundled companion Skill
+
+```text
+Usage:
+  wecom-chat-cli skill [flags]
+  wecom-chat-cli skill [command]
+
+Available Commands:
+  install     Install or refresh wecom-chat/SKILL.md in the selected agent directories
+  path        List selected Skill destinations and installation state
+  show        Print the embedded companion Skill
+  status      Compare loaded, installed and embedded Skill versions
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
+
+Use "wecom-chat-cli skill [command] --help" for more information about a command.
+```
+
+## wecom-chat-cli skill install
+
+Install or refresh wecom-chat/SKILL.md in the selected agent directories
+
+```text
+Usage:
+  wecom-chat-cli skill install [flags]
+
+Flags:
+      --agent strings   Target agent IDs from agent-cli-kit (for example codex or claude-code); defaults to detected hosts
+      --dir string      Use this explicit parent skills directory
+      --project         Use project-local agent directories
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
+```
+
+## wecom-chat-cli skill path
+
+List selected Skill destinations and installation state
+
+```text
+Usage:
+  wecom-chat-cli skill path [flags]
+
+Flags:
+      --agent strings   Target agent IDs from agent-cli-kit (for example codex or claude-code); defaults to detected hosts
+      --dir string      Use this explicit parent skills directory
+      --project         Use project-local agent directories
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
+```
+
+## wecom-chat-cli skill show
+
+Print the embedded companion Skill
+
+```text
+Usage:
+  wecom-chat-cli skill show [flags]
+
+Global Flags:
+      --allow-writes         Permit this invocation's mutation; grants no server authority
+      --bot-id string        Expected bot ID from the operator (or WECOM_CHAT_BOT_ID)
+      --config-dir string    Client/profile directory override (or WECOM_CHAT_CONFIG)
+      --deployment string    Expected deployment name from the operator (or WECOM_CHAT_DEPLOYMENT)
+      --dry-run              Validate a write without state changes or remote sends
+      --format string        Output: json or ndjson (trust fields cannot be removed) (default "json")
+      --socket string        Absolute worker or trusted operator Unix socket path (or WECOM_CHAT_SOCKET)
+      --use-context string   Select a named client context (or WECOM_CHAT_CONTEXT)
+```
+
+## wecom-chat-cli skill status
+
+Compare loaded, installed and embedded Skill versions
+
+```text
+Usage:
+  wecom-chat-cli skill status [flags]
+
+Flags:
+      --agent strings   Target agent IDs from agent-cli-kit (for example codex or claude-code); defaults to detected hosts
+      --dir string      Use this explicit parent skills directory
+      --project         Use project-local agent directories
 
 Global Flags:
       --allow-writes         Permit this invocation's mutation; grants no server authority

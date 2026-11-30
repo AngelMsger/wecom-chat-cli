@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [0.6.0] - 2026-11-30
+
+- Add offline `skill install` to native and npm installations. Detect agent hosts, select project or explicit destinations, and refresh the managed guide without an overwrite flag.
+- Add `skill path`, `skill show` and `skill status`, with a versioned loaded-context handshake. Ship companion Skill 0.6.0.
+
 ## [0.5.1] - 2026-11-29
 
 - Pin agent-cli-kit v0.9.1. A standalone checkout can locate the shared CLI contract in the pinned module and the workspace rules in a sibling hub.

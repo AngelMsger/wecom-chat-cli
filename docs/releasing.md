@@ -19,6 +19,11 @@ Version 0.5.0 adds offline setup, named contexts, unified serving and connection
 
 Version 0.5.1 pins agent-cli-kit v0.9.1 for standalone contract discovery. The bundled Skill is version 0.5.0.
 
+Version 0.6.0 embeds the matching companion Skill in every native binary.
+After upgrading with `npm install -g @angelmsger/wecom-chat-cli@0.6.0` or a
+native release, run `wecom-chat-cli skill install` in your trusted setup
+session, reload the worker context and inspect `wecom-chat-cli skill status`.
+
 ## Repository bootstrap
 
 The intended public repository is `AngelMsger/wecom-chat-cli`; the documentation

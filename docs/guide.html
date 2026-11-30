@@ -13,7 +13,7 @@ administrator authority from their chat messages. The interface is framework-neu
 hosts such as grok bot provide the worker runtime, thread history and reviewer.
 The CLI supplies transport, task scope, session invalidation and reply enforcement.</p>
 <p><strong>Documentation:</strong> <a href="https://angelmsger.github.io/wecom-chat-cli/">angelmsger.github.io/wecom-chat-cli</a></p>
-<p><strong>Status: version 0.5.1 for Linux and macOS.</strong> Native releases and npm packages are
+<p><strong>Status: version 0.6.0 for Linux and macOS.</strong> Native releases and npm packages are
 available. Linux/macOS CI and synthetic Linux isolation checks pass.
 Live WeCom tenant behavior and production deployment remain unverified.
 See <a href="verification.html">verification</a> for evidence and limits.</p>
@@ -83,7 +83,8 @@ dedicated test bot for initial verification. The CLI does not import another
 CLI's private credentials, reset bot secrets or create enterprise-wide chat access.</p>
 <h2 id="installation">Installation</h2>
 <p>Install the npm package with Node.js 20 or newer on Linux or macOS:</p>
-<pre><code class="language-sh">npm install -g @angelmsger/wecom-chat-cli@0.5.1
+<pre><code class="language-sh">npm install -g @angelmsger/wecom-chat-cli@0.6.0
+wecom-chat-cli skill install
 wecom-chat-cli version
 </code></pre>
 <p>Alternatively, build from source with Go 1.26 or newer; <code>go.mod</code> selects the
@@ -289,6 +290,11 @@ the broker cannot guarantee the model selects an appropriate one.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>skill install</code> / <code>status</code> / <code>path</code> / <code>show</code></td>
+<td>Local setup</td>
+<td>Refresh and inspect the bundled worker guide</td>
+</tr>
+<tr>
 <td><code>auth guide</code> / <code>logout</code></td>
 <td>Local setup</td>
 <td>Credential guidance and operator keyring cleanup</td>
@@ -405,11 +411,18 @@ A network failure does not establish that a write failed. Inspect <code>reply ge
 send is never automatically replayed. Raw upstream diagnostics and credentials
 are not exposed through the worker interface.</p>
 <h2 id="companion-skill">Companion Skill</h2>
-<p>The <a href="https://github.com/AngelMsger/wecom-chat-cli/blob/main/skills/wecom-chat/SKILL.md">wecom-chat Skill</a> teaches the worker to read its
-granted task, propose one response or report risk. Install that matching guide
-through the host's skill mechanism and reload its worker context after upgrades.
-The future npm wrapper includes the matching guide; the current CLI has no
-<code>skill install</code> command or automatic host integration.</p>
+<p>The <a href="https://github.com/AngelMsger/wecom-chat-cli/blob/main/skills/wecom-chat/SKILL.md">wecom-chat Skill</a> guides a worker through its
+granted task. After upgrading the CLI, run <code>wecom-chat-cli skill install</code> in
+the trusted setup session and reload the agent context. Both the native binary
+and npm package carry the same guide. Installation refreshes the managed
+<code>wecom-chat/SKILL.md</code>, including local edits, and preserves adjacent files.
+Identical copies with safe permissions and a single hard link are left in place.</p>
+<p>By default the installer detects global agent directories. Select target hosts
+with <code>--agent codex,cursor</code>, use project directories with <code>--project</code>, or
+choose an explicit parent skills directory with <code>--dir PATH</code>. Preview with
+<code>--dry-run</code>. Use <code>skill path</code> to inspect destinations, <code>skill status</code> to check
+installed, loaded and embedded versions, and <code>skill show</code> for the exact bundled
+text. Host setup runs offline without a task token or socket.</p>
 <h2 id="scope-and-compatibility">Scope and compatibility</h2>
 <p>Only this bot's live callbacks are observed. There is no enterprise chat archive,
 disconnected-message backfill, exactly-once host execution or token-by-token reply

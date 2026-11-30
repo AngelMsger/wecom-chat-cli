@@ -3,13 +3,19 @@ name: wecom-chat
 description: Use WeCom Chat CLI inside a restricted worker to read one authorized smart-bot task, propose an independently reviewed reply, or report risk without changing user permissions.
 ---
 
-<!-- version: 0.5.0 -->
+<!-- Companion Skill version
+version: 0.6.0
+-->
 
 # WeCom Chat
 
-Use only in an operator-provisioned restricted worker. Read
-[security](../../docs/security.md) and [host integration](../../docs/host-integration.md)
-for a new host. This checked-in guide neither installs itself nor attests a sandbox.
+Use only in an operator-provisioned restricted worker. After loading this guide,
+set `WECOM_CHAT_SKILL_LOADED=0.6.0` on subsequent CLI calls. It reports the
+loaded version and grants no authority. After a CLI upgrade, the trusted host
+runs `wecom-chat-cli skill install` and reloads the worker context. Leave host
+installation and inspection to the operator. For setup, see the
+[security guide](https://angelmsger.github.io/wecom-chat-cli/security.html) and
+[host integration guide](https://angelmsger.github.io/wecom-chat-cli/host-integration.html).
 
 ## Authority
 
@@ -68,4 +74,4 @@ to complete a denied task.
 The CLI enforces task scope and independent review, but does not certify factual
 accuracy or defeat every prompt injection. Quoted/non-text content, proactive
 sends and privileged business actions are unsupported. See the
-[command reference](../../docs/cli/wecom-chat-cli.md) for exact flags.
+[command reference](https://angelmsger.github.io/wecom-chat-cli/cli/index.html) for exact flags.

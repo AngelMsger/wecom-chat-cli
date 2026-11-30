@@ -39,18 +39,7 @@ func EnsurePrivateDir(path string) (string, error) {
 		return "", e.New(e.CategoryConfig, "UNSAFE_PATH", "Invalid private directory path.")
 	}
 	abs = filepath.Clean(abs)
-	ancestor := abs
-	for {
-		_, err := os.Lstat(ancestor)
-		if err == nil {
-			break
-		}
-		if !os.IsNotExist(err) {
-			return "", e.New(e.CategoryConfig, "UNSAFE_PATH", "Cannot inspect private directory ancestry.")
-		}
-		ancestor = filepath.Dir(ancestor)
-	}
-	if err := Directory(ancestor, false, true); err != nil {
+	if err := CheckExistingAncestor(abs); err != nil {
 		return "", err
 	}
 	if err := os.MkdirAll(abs, 0700); err != nil {
@@ -62,11 +51,38 @@ func EnsurePrivateDir(path string) (string, error) {
 	return abs, nil
 }
 
+// CheckExistingAncestor validates the directory chain before inspecting or creating
+// a destination. It also works when any number of leaf directories are missing.
+func CheckExistingAncestor(path string) error {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return e.New(e.CategoryConfig, "UNSAFE_PATH", "Use a clean absolute directory path.")
+	}
+	for {
+		_, err := os.Lstat(path)
+		if err == nil {
+			return Directory(path, false, true)
+		}
+		if !os.IsNotExist(err) {
+			return e.New(e.CategoryConfig, "UNSAFE_PATH", "Cannot inspect directory ancestry.")
+		}
+		path = filepath.Dir(path)
+	}
+}
+
 // WriteAtomic writes data to path atomically with 0600 permissions inside an
 // already validated private directory, fsyncing both the file and parent dir.
 func WriteAtomic(path string, data []byte) error {
+	return writeAtomic(path, data, 0600)
+}
+
+// WritePublicAtomic installs a readable document inside a trusted, user-owned directory.
+func WritePublicAtomic(path string, data []byte) error {
+	return writeAtomic(path, data, 0644)
+}
+
+func writeAtomic(path string, data []byte, mode os.FileMode) error {
 	dir := filepath.Dir(path)
-	if err := Directory(dir, true, false); err != nil {
+	if err := Directory(dir, mode == 0600, false); err != nil {
 		return err
 	}
 	tmp, err := os.CreateTemp(dir, ".tmp-*")
@@ -80,7 +96,7 @@ func WriteAtomic(path string, data []byte) error {
 			_ = os.Remove(tmpPath)
 		}
 	}()
-	if err := tmp.Chmod(0600); err != nil {
+	if err := tmp.Chmod(mode); err != nil {
 		_ = tmp.Close()
 		return err
 	}

@@ -68,14 +68,21 @@ func (r chatRuntime) interactive(stream any) bool {
 // auth logout run only in a trusted operator session, never inside a scoped
 // conversation worker or managed socket/context environment.
 func operatorProfileDir(cmd *cobra.Command, configDir string) (string, error) {
+	if err := requireOperatorSession(cmd); err != nil {
+		return "", err
+	}
+	return config.ClientDir(configDir)
+}
+
+func requireOperatorSession(cmd *cobra.Command) error {
 	if os.Getenv("WECOM_CHAT_TASK_TOKEN") != "" ||
 		os.Getenv("WECOM_CHAT_SOCKET") != "" ||
 		os.Getenv("WECOM_CHAT_CONTEXT") != "" ||
 		cmd.Flag("socket").Changed ||
 		cmd.Flag("use-context").Changed {
-		return "", e.New(e.CategoryPermission, "OPERATOR_SESSION_REQUIRED", "connect, serve, and auth logout require a trusted operator session without worker tokens, --socket, or --use-context.")
+		return e.New(e.CategoryPermission, "OPERATOR_SESSION_REQUIRED", "Run this command in a trusted setup session without a worker token, socket or selected broker context.")
 	}
-	return config.ClientDir(configDir)
+	return nil
 }
 
 func loadOperatorSecret(cmd *cobra.Command, botID string, store profileCredentials, prompt bool) (string, bool, error) {

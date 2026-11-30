@@ -32,6 +32,7 @@ wecom-chat-cli [flags]
 * [wecom-chat-cli reply](wecom-chat-cli_reply.md)	 - Propose immutable replies and independently review sends
 * [wecom-chat-cli serve](wecom-chat-cli_serve.md)	 - Orchestrate the configured Chat broker and optional durable metadata relay
 * [wecom-chat-cli session](wecom-chat-cli_session.md)	 - Operator-controlled conversation fences
+* [wecom-chat-cli skill](wecom-chat-cli_skill.md)	 - Install and inspect the bundled companion Skill
 * [wecom-chat-cli status](wecom-chat-cli_status.md)	 - Inspect broker connectivity and scope
 * [wecom-chat-cli task](wecom-chat-cli_task.md)	 - Issue or consume single-event worker grants
 * [wecom-chat-cli version](wecom-chat-cli_version.md)	 - Show the local CLI version

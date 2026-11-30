@@ -62,6 +62,7 @@ func newRootCmd(runtime chatRuntime) *cobra.Command {
 		resolveScopeOptional: resolveOptional,
 	}).commands())
 	call := func(c *cobra.Command, r broker.Request, write bool) error {
+		skillDriftNotice(c)
 		sock, bot, dep, err := resolveRequired(c)
 		if err != nil {
 			return err
@@ -96,6 +97,7 @@ func newRootCmd(runtime chatRuntime) *cobra.Command {
 	root.AddCommand(&cobra.Command{Use: "version", Short: "Show the local CLI version", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		return emit(c, map[string]string{"version": constants.Version, "commit": constants.Commit, "build_time": constants.BuildTime})
 	}})
+	root.AddCommand(skillCommands(&dryRun, emit))
 	root.AddCommand(connectCommand(runtime, &configDir, &botID, &deployment, &dryRun, emit))
 	root.AddCommand(serveCommand(runtime, &configDir, &dryRun, emit))
 	root.AddCommand(&cobra.Command{Use: "status", Short: "Inspect broker connectivity and scope", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error { return call(c, broker.Request{Op: "status"}, false) }})
