@@ -167,3 +167,71 @@ func TestSkillDestinationsAndGuards(t *testing.T) {
 		t.Fatal("symlink target changed", err)
 	}
 }
+
+func TestSkillRefreshRepairsUnsafeIdenticalCopy(t *testing.T) {
+	base := skillHome(t)
+	args := []string{"skill", "install", "--dir", base}
+	if code, _, diag := skillCLI(t, args...); code != 0 {
+		t.Fatal(diag)
+	}
+	file := filepath.Join(base, skillName, "SKILL.md")
+	if err := os.Chmod(file, 0666); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, diag := skillCLI(t, args...); code != 0 {
+		t.Fatal(diag)
+	}
+	info, err := os.Stat(file)
+	if err != nil || info.Mode().Perm() != 0644 {
+		t.Fatal("identical writable file was not repaired", err)
+	}
+
+	other := filepath.Join(base, "other.md")
+	if err := os.Link(file, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(other, 0666); err != nil {
+		t.Fatal(err)
+	}
+	code, out, diag := skillCLI(t, "skill", "status", "--dir", base)
+	if code != 0 || !strings.Contains(out, `"status": "unsafe"`) {
+		t.Fatal(code, out, diag)
+	}
+	if code, _, diag := skillCLI(t, args...); code != 0 {
+		t.Fatal(diag)
+	}
+	a, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.Stat(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.SameFile(a, b) || a.Mode().Perm() != 0644 || b.Mode().Perm() != 0666 {
+		t.Fatal("repair changed neighbor or preserved unsafe inode", a.Mode(), b.Mode())
+	}
+}
+
+func TestSkillStatusRecoveryPreservesSelection(t *testing.T) {
+	base := skillHome(t)
+	t.Chdir(base)
+	custom := filepath.Join(base, "a b'c")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--dir", custom}, "wecom-chat-cli skill install --dir='" + base + "/a b'\\''c'"},
+		{[]string{"--project", "--agent", "codex,cursor"}, "wecom-chat-cli skill install --project --agent codex,cursor"},
+		{[]string{"--agent", "codex"}, "wecom-chat-cli skill install --agent codex"},
+		{nil, "Choose a host with wecom-chat-cli skill install --agent ID, or use wecom-chat-cli skill install --dir PATH."},
+	} {
+		code, out, diag := skillCLI(t, append([]string{"skill", "status"}, tc.args...)...)
+		var result struct {
+			Steps []string `json:"next_steps"`
+		}
+		if code != 0 || json.Unmarshal([]byte(out), &result) != nil || len(result.Steps) == 0 || result.Steps[0] != tc.want {
+			t.Fatal(tc.args, code, out, diag)
+		}
+	}
+}

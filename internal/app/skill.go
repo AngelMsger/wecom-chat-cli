@@ -93,7 +93,7 @@ func checkSkillTarget(dir string) (os.FileInfo, error) {
 
 func refreshSkill(dir string, existing os.FileInfo, data []byte) error {
 	path := filepath.Join(dir, "SKILL.md")
-	if existing != nil && existing.Size() == int64(len(data)) {
+	if existing != nil && existing.Size() == int64(len(data)) && securefs.File(path, false) == nil {
 		old, err := os.ReadFile(path)
 		if err != nil {
 			return e.New(e.CategoryConfig, "SKILL_READ", "Cannot read the installed companion Skill.")
@@ -112,6 +112,25 @@ func refreshSkill(dir string, existing os.FileInfo, data []byte) error {
 		return e.New(e.CategoryConfig, "SKILL_WRITE", "Cannot install the companion Skill.").WithHint("Check the destination and re-run skill install.")
 	}
 	return nil
+}
+
+// skillInstallStep names the same selected targets as the status request.
+func skillInstallStep(ids []string, dir string, project bool, detected bool) string {
+	step := "wecom-chat-cli skill install"
+	if dir != "" {
+		// Quote the operator-provided path as one literal POSIX shell argument.
+		return step + " --dir='" + strings.ReplaceAll(dir, "'", "'\\''") + "'"
+	}
+	if project {
+		step += " --project"
+	}
+	if len(ids) != 0 {
+		return step + " --agent " + strings.Join(ids, ",")
+	}
+	if !detected {
+		return "Choose a host with " + step + " --agent ID, or use wecom-chat-cli skill install --dir PATH."
+	}
+	return step
 }
 
 // Worker commands can report a stale loaded guide without inspecting host files.
@@ -169,7 +188,23 @@ func skillCommands(dryRun *bool, emit func(*cobra.Command, any) error) *cobra.Co
 						return err
 					}
 				}
-				v := kit.Inspect(os.DirFS(target.Path), "SKILL.md", version)
+				file := filepath.Join(target.Path, "SKILL.md")
+				v := kit.Installation{Status: "not_installed"}
+				switch {
+				case verb == "install" && !*dryRun:
+					v = kit.Installation{Status: "installed", Version: version, Alignment: "current"}
+				case info != nil:
+					if err := securefs.File(file, false); err != nil {
+						// An actual install can safely replace an untrusted regular inode.
+						// Avoid reading its contents for status or preview.
+						v = kit.Installation{Status: "unsafe", Alignment: "unknown"}
+					} else {
+						v = kit.Inspect(os.DirFS(target.Path), "SKILL.md", version)
+						if v.Status != "installed" {
+							return e.New(e.CategoryConfig, "SKILL_READ", "Cannot inspect the installed companion Skill.")
+						}
+					}
+				}
 				row := skillResult{skillTarget: target, Status: v.Status, Version: v.Version, Alignment: v.Alignment}
 				if verb == "install" && *dryRun {
 					row.Status, row.Version, row.DryRun = "planned", version, true
@@ -186,7 +221,7 @@ func skillCommands(dryRun *bool, emit func(*cobra.Command, any) error) *cobra.Co
 			}
 			steps := []string{}
 			if needInstall {
-				steps = append(steps, "wecom-chat-cli skill install")
+				steps = append(steps, skillInstallStep(ids, dir, project, len(rows) != 0))
 			}
 			if loaded.Status != "current" {
 				steps = append(steps, "Reload the agent context to load the matching Skill.")

@@ -338,7 +338,7 @@ granted task. After upgrading the CLI, run `wecom-chat-cli skill install` in
 the trusted setup session and reload the agent context. Both the native binary
 and npm package carry the same guide. Installation refreshes the managed
 `wecom-chat/SKILL.md`, including local edits, and preserves adjacent files.
-Identical copies are left in place.
+Identical copies with safe permissions and a single hard link are left in place.
 
 By default the installer detects global agent directories. Select target hosts
 with `--agent codex,cursor`, use project directories with `--project`, or
