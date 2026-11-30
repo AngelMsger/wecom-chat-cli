@@ -67,6 +67,11 @@ with time to return filtered progress; never advance a cursor past un-emitted wo
 Cover large unrelated histories with a benchmark and filtered arrivals during a
 short resumed CLI process with a regression test.
 
+Keep the native embedded Skill and npm guide sourced from `skills/wecom-chat/SKILL.md`.
+After a CLI upgrade, plain `skill install` must refresh the managed document
+without an overwrite flag. Preserve adjacent files and the trusted setup boundary.
+Update the version marker and loaded handshake together.
+
 Run make lint test e2e build docs-check site-check release-tests, npm test --prefix
 build/npm, and make vuln. Tests use synthetic credentials and local
 WebSocket peers only. Do not activate a live bot, push or publish for validation.

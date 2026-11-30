@@ -24,7 +24,7 @@ The CLI supplies transport, task scope, session invalidation and reply enforceme
 
 **Documentation:** [angelmsger.github.io/wecom-chat-cli](https://angelmsger.github.io/wecom-chat-cli/)
 
-**Status: version 0.5.1 for Linux and macOS.** Native releases and npm packages are
+**Status: version 0.6.0 for Linux and macOS.** Native releases and npm packages are
 available. Linux/macOS CI and synthetic Linux isolation checks pass.
 Live WeCom tenant behavior and production deployment remain unverified.
 See [verification](docs/verification.md) for evidence and limits.
@@ -83,7 +83,8 @@ CLI's private credentials, reset bot secrets or create enterprise-wide chat acce
 Install the npm package with Node.js 20 or newer on Linux or macOS:
 
 ```sh
-npm install -g @angelmsger/wecom-chat-cli@0.5.1
+npm install -g @angelmsger/wecom-chat-cli@0.6.0
+wecom-chat-cli skill install
 wecom-chat-cli version
 ```
 
@@ -273,6 +274,7 @@ the broker cannot guarantee the model selects an appropriate one.
 
 | Command | Role | Purpose |
 | --- | --- | --- |
+| `skill install` / `status` / `path` / `show` | Local setup | Refresh and inspect the bundled worker guide |
 | `auth guide` / `logout` | Local setup | Credential guidance and operator keyring cleanup |
 | `connect` | Operator setup | Offline profile, `broker.json`, optional `relay.json` and named context setup |
 | `config example` / `validate` | Local setup | Strict version 2 policy template and protected validation |
@@ -331,11 +333,19 @@ are not exposed through the worker interface.
 
 ## Companion Skill
 
-The [wecom-chat Skill](skills/wecom-chat/SKILL.md) teaches the worker to read its
-granted task, propose one response or report risk. Install that matching guide
-through the host's skill mechanism and reload its worker context after upgrades.
-The future npm wrapper includes the matching guide; the current CLI has no
-`skill install` command or automatic host integration.
+The [wecom-chat Skill](skills/wecom-chat/SKILL.md) guides a worker through its
+granted task. After upgrading the CLI, run `wecom-chat-cli skill install` in
+the trusted setup session and reload the agent context. Both the native binary
+and npm package carry the same guide. Installation refreshes the managed
+`wecom-chat/SKILL.md`, including local edits, and preserves adjacent files.
+Identical copies are left in place.
+
+By default the installer detects global agent directories. Select target hosts
+with `--agent codex,cursor`, use project directories with `--project`, or
+choose an explicit parent skills directory with `--dir PATH`. Preview with
+`--dry-run`. Use `skill path` to inspect destinations, `skill status` to check
+installed, loaded and embedded versions, and `skill show` for the exact bundled
+text. Host setup runs offline without a task token or socket.
 
 ## Scope and compatibility
 

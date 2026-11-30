@@ -9,12 +9,13 @@ The runtime launcher never downloads code implicitly.
 Install the released package in a trusted setup session:
 
 ```sh
-npm install -g @angelmsger/wecom-chat-cli@0.5.1
+npm install -g @angelmsger/wecom-chat-cli@0.6.0
+wecom-chat-cli skill install
 wecom-chat-cli auth guide
 wecom-chat-cli config example
 ```
 
-Version 0.5.1 includes the shared CLI contract in the pinned source dependency.
+Version 0.6.0 embeds companion Skill 0.6.0 in the native binary.
 A Grok HTTP acceptance is not processing completion; the trusted host still owns
 single-event task provisioning and independent reply review.
 
@@ -23,7 +24,6 @@ Provision the broker, isolated worker and separate operator review path using th
 The broker alone receives bot credentials. Conversation workers receive one
 short-lived task grant; they cannot select a recipient or approve their own draft.
 
-The published package includes the matching `SKILL.md`. Install that guide in the
-host's skill directory and reload the worker context after upgrading. There is no
-`skill install` command in this CLI. No host adapter, service or OS account is
-installed automatically. Windows is not supported.
+After upgrading, run `wecom-chat-cli skill install` in the trusted setup session
+to refresh the managed guide, then reload the worker context. Check alignment with
+`wecom-chat-cli skill status`. The package also includes the matching `SKILL.md`.
