@@ -9,13 +9,15 @@ The runtime launcher never downloads code implicitly.
 Install the released package in a trusted setup session:
 
 ```sh
-npm install -g @angelmsger/wecom-chat-cli@0.6.0
+npm install -g @angelmsger/wecom-chat-cli@0.6.1
 wecom-chat-cli skill install
 wecom-chat-cli auth guide
 wecom-chat-cli config example
 ```
 
-Version 0.6.0 embeds companion Skill 0.6.0 in the native binary.
+Version 0.6.1 upgrades `agent-cli-kit` to `v0.10.0` (Linux/Unix Secret Service
+probing and `0600` credentials-file fallback) and embeds companion Skill 0.6.0
+in the native binary.
 A Grok HTTP acceptance is not processing completion; the trusted host still owns
 single-event task provisioning and independent reply review.
 

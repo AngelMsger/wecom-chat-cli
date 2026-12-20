@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [0.6.1] - 2026-12-20
+
+- Upgrade `agent-cli-kit` to `v0.10.0` so Linux and Unix environments without a
+  Freedesktop Secret Service daemon or collection automatically fall back to the
+  `0600` credentials file instead of failing `connect` credential storage with
+  `CREDENTIAL_SAVE_FAILED` (without spawning `dbus-launch`).
+- Bump the pinned Go toolchain in `go.mod` to `go1.27.5` and refresh
+  `golang.org/x/net` to `v0.64.0` so `make vuln` reports zero vulnerabilities.
+
 ## [0.6.0] - 2026-11-30
 
 - Add offline `skill install` to native and npm installations. Detect agent hosts, select project or explicit destinations, and refresh the managed guide without an overwrite flag.

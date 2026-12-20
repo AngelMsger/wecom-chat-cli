@@ -2,10 +2,10 @@ module github.com/angelmsger/wecom-chat-cli
 
 go 1.26.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
-	github.com/angelmsger/agent-cli-kit v0.9.1
+	github.com/angelmsger/agent-cli-kit v0.10.0
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/spf13/cobra v1.10.2
 	github.com/yuin/goldmark v1.7.17
@@ -24,6 +24,6 @@ require (
 	github.com/spf13/pflag v1.0.9 // indirect
 	github.com/zalando/go-keyring v0.2.8 // indirect
 	go.yaml.in/yaml/v3 v3.0.4 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
 )

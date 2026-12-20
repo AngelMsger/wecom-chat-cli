@@ -24,6 +24,10 @@ After upgrading with `npm install -g @angelmsger/wecom-chat-cli@0.6.0` or a
 native release, run `wecom-chat-cli skill install` in your trusted setup
 session, reload the worker context and inspect `wecom-chat-cli skill status`.
 
+Version 0.6.1 upgrades `agent-cli-kit` to `v0.10.0` for Linux and Unix Secret
+Service probing and automatic `0600` credentials-file fallback. The bundled
+companion Skill remains version 0.6.0.
+
 ## Repository bootstrap
 
 The intended public repository is `AngelMsger/wecom-chat-cli`; the documentation
