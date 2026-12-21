@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [0.6.2] - 2026-12-21
+
+- Upgrade `agent-cli-kit` to `v0.10.1`. A headless session sharing a config
+  directory now reports incomplete replacement or logout for credentials
+  recorded in an unavailable keychain. Fresh headless accounts still use
+  the file fallback without launching D-Bus. Unix file replacement restores
+  mode `0600`. Secret Service providers can expose `login` without `ReadAlias`,
+  and malformed collection lists cause a storage error.
+
 ## [0.6.1] - 2026-12-20
 
 - Upgrade `agent-cli-kit` to `v0.10.0` so Linux and Unix environments without a

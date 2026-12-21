@@ -2,7 +2,7 @@
 package constants
 
 var (
-	Version   = "0.6.1-dev"
+	Version   = "0.6.2-dev"
 	Commit    = "none"
 	BuildTime = "unknown"
 )
