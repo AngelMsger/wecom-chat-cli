@@ -28,6 +28,11 @@ Version 0.6.1 upgrades `agent-cli-kit` to `v0.10.0` for Linux and Unix Secret
 Service probing and automatic `0600` credentials-file fallback. The bundled
 companion Skill remains version 0.6.0.
 
+Version 0.6.2 adopts `agent-cli-kit v0.10.1`. Fresh headless accounts keep
+the `0600` file fallback. Retry incomplete replacement or logout in the
+original user session with the keychain unlocked. The bundled Skill remains
+at 0.6.0.
+
 ## Repository bootstrap
 
 The intended public repository is `AngelMsger/wecom-chat-cli`; the documentation
